@@ -179,7 +179,7 @@
               v-model="draft.yaw_deg"
               type="number"
               label="Yaw (deg, optional)"
-              hint="Only for a gateway that reports in the sensor's own frame"
+              hint="Only for a gateway that reports in the sensor's own frame: the direction it faces, clockwise from the plan's right edge (90 faces the bottom edge)"
               persistent-hint
               :error-messages="yawError"
               data-test="new-sensor-yaw"

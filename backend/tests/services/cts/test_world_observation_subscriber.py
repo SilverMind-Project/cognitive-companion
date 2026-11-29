@@ -245,16 +245,16 @@ async def test_device_free_sensor_detection_is_placed_in_the_sensors_room():
     svc = _make_location_service()
     looked_up: list[str] = []
 
-    def sensor_room_id(source_id: str) -> int | None:
+    def sensor_room(source_id: str) -> tuple[int, str] | None:
         looked_up.append(source_id)
-        return {"sensor:radar-bathroom-1": 9}.get(source_id)
+        return {"sensor:radar-bathroom-1": (9, "Bathroom")}.get(source_id)
 
     subscriber = WorldObservationSubscriber(
         redis_url="redis://localhost:6379",
         location_service=svc,
         # A camera map entry under the sensor id must never be consulted.
         camera_room_id_map={"cam-1": 1, "sensor:radar-bathroom-1": 1},
-        sensor_room_id=sensor_room_id,
+        sensor_room=sensor_room,
     )
 
     await subscriber.handle(
@@ -322,7 +322,7 @@ async def test_unregistered_sensor_detection_is_skipped():
     subscriber = WorldObservationSubscriber(
         redis_url="redis://localhost:6379",
         location_service=svc,
-        sensor_room_id=lambda _source_id: None,
+        sensor_room=lambda _source_id: None,
     )
 
     await subscriber.handle(

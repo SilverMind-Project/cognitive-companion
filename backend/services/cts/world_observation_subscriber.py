@@ -57,7 +57,6 @@ class WorldObservationSubscriber(StreamConsumer[WorldObservationMessage]):
         occupancy: OccupancyReadModel | None = None,
         db_factory: Callable[[], Session] | None = None,
         config: ConsumerConfig | None = None,
-        sensor_room_id: Callable[[str], int | None] | None = None,
         sensor_room: Callable[[str], tuple[int, str] | None] | None = None,
     ) -> None:
         super().__init__(
@@ -76,7 +75,6 @@ class WorldObservationSubscriber(StreamConsumer[WorldObservationMessage]):
         self._db_factory = db_factory
         # Device-free position sensors publish under ``sensor:<id>`` and are placed by the
         # room registered for the sensor, not by the camera map.
-        self._sensor_room_id = sensor_room_id
         self._sensor_room = sensor_room
 
     def decode(self, message_id: bytes, fields: StreamFields) -> WorldObservationMessage | None:
@@ -201,20 +199,11 @@ class WorldObservationSubscriber(StreamConsumer[WorldObservationMessage]):
 
     def _room_for(self, source_id: str) -> tuple[int, str] | None:
         if is_device_free_source(source_id):
-            if self._sensor_room is not None:
-                return self._sensor_room(source_id)
-            if self._sensor_room_id is not None:
-                rid = self._sensor_room_id(source_id)
-                return (rid, "") if rid is not None else None
-            return None
+            return self._sensor_room(source_id) if self._sensor_room is not None else None
         rid = self._camera_room_id_map.get(source_id)
         if rid is None:
             return None
         return rid, self._camera_room_name_map.get(source_id, "")
-
-    def _room_id_for(self, source_id: str) -> int | None:
-        room = self._room_for(source_id)
-        return room[0] if room is not None else None
 
 
 def _get_bytes_field(fields: StreamFields, key: bytes) -> bytes | None:

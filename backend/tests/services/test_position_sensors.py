@@ -74,13 +74,13 @@ def test_position_sensor_reaches_site_config_in_metres(db_factory) -> None:
     assert (entry.x_m, entry.y_m) == (pytest.approx(5.0), pytest.approx(4.0))
     assert entry.yaw_deg == pytest.approx(45.0)
     assert entry.calibration_residual_m == pytest.approx(0.08)
-    assert sensors.room_ids_by_source() == {"sensor:radar-bathroom-1": room_id}
+    assert sensors.rooms_by_source() == {"sensor:radar-bathroom-1": (room_id, "Bathroom")}
 
     # Inactive sensors leave the site-config (rf-ingress and CTS then drop their tracks).
     sensors.update_sensor(created.id, PositionSensorUpdate(is_active=False), actor="Admin")
     cfg_inactive = site.build_site_config()
     assert cfg_inactive.position_sensors == []
-    assert sensors.room_ids_by_source() == {}
+    assert sensors.rooms_by_source() == {}
 
 
 def test_household_without_sensors_keeps_its_site_config_version(db_factory) -> None:

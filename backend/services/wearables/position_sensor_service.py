@@ -215,11 +215,6 @@ class PositionSensorService:
                 if s.room_id is not None and s.room_id in rooms
             }
 
-    def room_ids_by_source(self) -> dict[str, int]:
-        """Map each active sensor's source id (``sensor:<id>``) to the room it covers."""
-        return {src: rid for src, (rid, _name) in self.rooms_by_source().items()}
-
-
 class PositionSensorRoomIndex:
     """Cached map from a position sensor's source id to the room it covers.
 
@@ -254,8 +249,3 @@ class PositionSensorRoomIndex:
             self._rooms = self._service.rooms_by_source()
             self._loaded_at = now
         return self._rooms.get(source_id)
-
-    def room_id_for(self, source_id: str) -> int | None:
-        """Return the room id of the active sensor behind *source_id*, or ``None``."""
-        room = self.room_for(source_id)
-        return room[0] if room is not None else None

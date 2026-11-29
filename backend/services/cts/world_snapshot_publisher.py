@@ -18,6 +18,9 @@ logger = get_logger(__name__)
 _DEBOUNCE_S = 0.200  # 5 Hz max
 _HEARTBEAT_S = 5.0  # heartbeat when idle
 _SOURCE_STALE_AFTER_S = 15.0
+# An empty event clears a source's dots only once its last non-empty event is this old, so
+# one frame with a missed detection does not blink a person off the floor plan.
+_EMPTY_CLEAR_GRACE_S = 2.0
 
 # Two camera observations for the same identified person are considered
 # simultaneous (and eligible for position averaging) when their
@@ -68,8 +71,9 @@ class WorldSnapshotPublisher:
     Internal state is a per-source registry:
         _camera_phs: {source_id: {ph_id: ph_data}}
 
-    Each mark_dirty() call atomically replaces one source's complete entry set,
-    and entries from sources silent past ``stale_after_s`` (such as a device-free
+    Each mark_dirty() call atomically replaces one source's complete entry set. An
+    empty set clears the source only after ``empty_clear_grace_s`` without a non-empty
+    one, and entries from sources silent past ``stale_after_s`` (such as a device-free
     position sensor after the room empties) are pruned on each publish.
 
     At publish time _flatten_phs() produces exactly one dot per person:
@@ -93,6 +97,7 @@ class WorldSnapshotPublisher:
         debounce_s: float = _DEBOUNCE_S,
         heartbeat_s: float = _HEARTBEAT_S,
         stale_after_s: float = _SOURCE_STALE_AFTER_S,
+        empty_clear_grace_s: float = _EMPTY_CLEAR_GRACE_S,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._ws_manager = ws_manager
@@ -100,6 +105,7 @@ class WorldSnapshotPublisher:
         self._debounce_s = debounce_s
         self._heartbeat_s = heartbeat_s
         self._stale_after_s = stale_after_s
+        self._empty_clear_grace_s = empty_clear_grace_s
         self._monotonic = monotonic
         # {source_id: {ph_id: ph_data}} -- bounded by num_sources x detections_per_frame
         self._camera_phs: dict[str, dict[str, dict[str, Any]]] = {}
@@ -111,10 +117,14 @@ class WorldSnapshotPublisher:
     def mark_dirty(self, camera_id: str, ph_data_list: list[dict[str, Any]]) -> None:
         """Replace camera_id's PH entries atomically and schedule a snapshot."""
         entries = {ph["ph_id"]: ph for ph in ph_data_list if ph.get("ph_id")}
+        now = self._monotonic()
         if entries:
             self._camera_phs[camera_id] = entries
-            self._source_marked_at[camera_id] = self._monotonic()
+            self._source_marked_at[camera_id] = now
         else:
+            marked_at = self._source_marked_at.get(camera_id)
+            if marked_at is not None and now - marked_at < self._empty_clear_grace_s:
+                return
             self._camera_phs.pop(camera_id, None)
             self._source_marked_at.pop(camera_id, None)
         self._dirty.set()

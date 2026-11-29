@@ -36,7 +36,13 @@ def test_stale_device_free_source_is_pruned_and_empty_mark_dirty_clears() -> Non
     pub.mark_dirty("cam-hallway", [_ph_entry("ph-cam", identity_id="alice")])
     assert {p["ph_id"] for p in pub._flatten_phs()} == {"ph-anon", "ph-cam"}
 
-    # Emptying a camera clears immediately.
+    # One empty event right after a non-empty one is a missed detection: the dot stays.
+    clock[0] = 101.0
+    pub.mark_dirty("cam-hallway", [])
+    assert {p["ph_id"] for p in pub._flatten_phs()} == {"ph-anon", "ph-cam"}
+
+    # Empty past the grace period: the person left the camera's view.
+    clock[0] = 102.5
     pub.mark_dirty("cam-hallway", [])
     assert [p["ph_id"] for p in pub._flatten_phs()] == ["ph-anon"]
 

@@ -36,9 +36,12 @@ def test_validate_knowledge_models_accepts_loaded_registry() -> None:
 def test_validate_knowledge_models_reports_unknown_ids() -> None:
     registry = LLMModelRegistry()
     registry.load_from_settings()
+    # Any registered id stands in for a valid one, so the test does not pin which models are
+    # active in settings.yaml; "gemma4_26b" is an alias that was never an llm.models id.
+    registered_id = next(c.id for c in registry.all_configs())
     fake_settings = Mock()
     fake_settings.as_str.side_effect = lambda key, allow_empty=True: (
-        "gemma4_26b" if key == "knowledge.answer_model" else "gemma-4-26B-A4B-it"
+        "gemma4_26b" if key == "knowledge.answer_model" else registered_id
     )
 
     assert validate_knowledge_models(fake_settings, registry) == ["knowledge.answer_model"]

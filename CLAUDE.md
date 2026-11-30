@@ -51,6 +51,7 @@ files.
 - Datetimes are timezone-aware UTC in storage.
 - Markdown files avoid em dashes.
 - Do not use system Python. Use `backend/.venv` or `uv run --project backend`.
+- Never commit machine IP addresses, MAC addresses, PC names/hostnames, SSH host aliases, build account names, or local Windows paths into git (use RFC 5737 `192.0.2.x` and placeholders in docs/tests; keep real values in gitignored `scripts/ccwin.local.env`).
 
 ## Pipeline contract
 
@@ -146,11 +147,16 @@ make install-hooks  # once per clone: versioned git hooks (.githooks/) incl. Git
 make release PART=patch  # bump, commit, and tag a release; commits never change the version
 make check
 make check-all
+make check-android-remote  # sync + Gradle check on the Windows build PC (scripts/ccwin)
+make check-android-live    # live instrumented tests on tablet and Google TV AVDs
 make test-integration
 make contracts   # re-export openapi.json + vocabularies.json after any contract change
 make migrate
 make migration
+make migration-history
 uv run --project backend pytest backend/tests/<area>/test_<file>.py -v
 ```
 
 `make check` is the fast backend gate (core tests only). `make check-all` is the full gate: every backend test under `backend/tests` (including testcontainer-backed integration tests) plus the frontend legs. CI runs the same backend tree through `make coverage-gate`. Use `make check-all` before declaring any change done.
+
+Android builds (`frontend/android/`) run on the Windows build host via `scripts/ccwin` (see `scripts/windows/README.md` and the machine-wide `windows-build-pc` skill), never on ARM64 Linux. `scripts/ccwin` supports opt-in Wake-on-LAN and shutdown (`wake`, `shutdown`, `sleep`, `--wake`, `--shutdown-if-woke`, `--shutdown`); use power commands only when explicitly authorized by the owner, and keep all host-specific settings in gitignored `scripts/ccwin.local.env`.

@@ -20,11 +20,12 @@
 
   Output is plain text on stdout, errors on stderr, and the exit code is the contract:
     0 ok, 1 the job failed (build or test failure), 64 usage, 70 harness error,
-    73 the PC is marked in use, 74 another job holds the runner lock.
+    73 the PC is marked in use, 74 another job holds the runner lock,
+    76 an interactive desktop session is active (power-off refused without -Force).
 #>
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('doctor', 'status', 'sync', 'gradle', 'test-instrumented', 'adb', 'avd-setup', 'wear-build')]
+    [ValidateSet('doctor', 'status', 'sync', 'gradle', 'test-instrumented', 'adb', 'avd-setup', 'wear-build', 'shutdown', 'sleep')]
     [string]$Command,
     [Parameter(Mandatory = $true)]
     [string]$Root,
@@ -43,6 +44,8 @@ param(
     [int]$WaitSeconds = 0,
     [int]$BootTimeoutSeconds = 420,
     [switch]$ReadSecrets,
+    [switch]$Force,
+    [int]$DelaySeconds = 3,
     # adb arguments, NUL-separated then base64: passed as one value so that an adb
     # flag such as -s is never taken for one of this script's parameters.
     [string]$ArgsBase64 = ''
@@ -93,6 +96,7 @@ $ExitUsage = 64
 $ExitHarness = 70
 $ExitInUse = 73
 $ExitLocked = 74
+$ExitInteractive = 76
 
 function Write-Err([string]$Message) { [Console]::Error.WriteLine($Message) }
 function Write-Out([string]$Message) { [Console]::Out.WriteLine($Message) }
@@ -162,6 +166,11 @@ function Test-OwnerInUse {
 
 function Assert-NotInUse {
     if (Test-OwnerInUse) { Fail $ExitInUse 'Windows PC is marked IN USE by owner; refusing to start job.' }
+}
+
+function Test-InteractiveSession {
+    $explorers = @(Get-Process -Name 'explorer' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -gt 0 })
+    return ($explorers.Count -gt 0)
 }
 
 # The lock is an open handle, not a marker file: if the SSH session is killed the OS
@@ -370,6 +379,12 @@ function Invoke-Doctor {
     Write-Out ("disk {0} free={1}GB" -f $drive.Name, [int]($drive.AvailableFreeSpace / 1GB))
     Write-Out "in_use=$(Test-OwnerInUse)"
     Write-Out "runner_lock=$(Get-LockHolder)"
+    Write-Out "interactive_session=$(Test-InteractiveSession)"
+    $privs = Get-NativeOutput 'whoami /priv'
+    $shutdownLine = ($privs.Text -split "`n" | Where-Object { $_ -match 'SeShutdownPrivilege' } | Select-Object -First 1)
+    Write-Out "shutdown_privilege=$(if ($shutdownLine) { $shutdownLine.Trim() } else { 'missing' })"
+    $remoteShutdownLine = ($privs.Text -split "`n" | Where-Object { $_ -match 'SeRemoteShutdownPrivilege' } | Select-Object -First 1)
+    Write-Out "remote_shutdown_privilege=$(if ($remoteShutdownLine) { $remoteShutdownLine.Trim() } else { 'missing (grant SeRemoteShutdownPrivilege to this account as Admin for SSH shutdown)' })"
     $synced = 'none'
     if (Test-Path (Join-Path $RepoDir '.git')) {
         $head = Get-NativeOutput "git -C `"$RepoDir`" rev-parse HEAD"
@@ -385,6 +400,7 @@ function Invoke-Doctor {
 function Invoke-Status {
     Write-Out "in_use=$(Test-OwnerInUse)"
     Write-Out "runner_lock=$(Get-LockHolder)"
+    Write-Out "interactive_session=$(Test-InteractiveSession)"
     if (Test-Path $LatestFile) { Write-Out "latest_run=$(Get-Content $LatestFile)" }
 }
 
@@ -613,6 +629,48 @@ function Invoke-AvdSetup {
     exit $LASTEXITCODE
 }
 
+function Assert-PowerOffAllowed([string]$Action) {
+    if ((Test-InteractiveSession) -and (-not $Force)) {
+        Fail $ExitInteractive "an interactive Windows desktop session is active (explorer.exe); refusing $Action without -Force."
+    }
+}
+
+function Invoke-Shutdown {
+    if ($DelaySeconds -lt 0 -or $DelaySeconds -gt 300) { Fail $ExitUsage '-DelaySeconds must be between 0 and 300' }
+    Assert-PowerOffAllowed 'shutdown'
+    $args = @('/s', '/t', "$DelaySeconds", '/d', 'p:4:1', '/c', 'ccwin: authorized shutdown')
+    if ($Force) { $args += '/f' }
+    $output = & shutdown.exe @args 2>&1
+    $code = $LASTEXITCODE
+    if ($code -eq 5) {
+        Fail $ExitHarness 'shutdown.exe returned Access Denied (5): grant SeRemoteShutdownPrivilege to this non-admin account in Windows Local Security Policy (OpenSSH uses a NETWORK logon).'
+    }
+    if ($code -ne 0) {
+        Fail $ExitHarness ("shutdown.exe failed (exit $code): " + (($output | ForEach-Object { "$_" }) -join ' ').Trim())
+    }
+    Write-Out "shutdown: initiated (delay=${DelaySeconds}s, force=$([bool]$Force))"
+}
+
+function Invoke-Sleep([System.IDisposable]$LockHandle) {
+    Assert-PowerOffAllowed 'sleep'
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class CcwinPowerNative {
+    [DllImport("powrprof.dll", SetLastError = true)]
+    public static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+}
+"@
+    Write-Out "sleep: entering standby (S3, force=$([bool]$Force))"
+    [Console]::Out.Flush()
+    if ($null -ne $LockHandle) { $LockHandle.Dispose() }
+    Start-Sleep -Milliseconds 300
+    $ok = [CcwinPowerNative]::SetSuspendState($false, $false, $false)
+    if (-not $ok) {
+        Fail $ExitHarness "SetSuspendState failed (Win32 error $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
+    }
+}
+
 # --- dispatch -----------------------------------------------------------------------
 
 New-Item -ItemType Directory -Force -Path $LockDir, $RunsRoot, $StagingDir | Out-Null
@@ -633,12 +691,14 @@ try {
         'adb' { Invoke-Adb }
         'avd-setup' { Invoke-AvdSetup }
         'wear-build' { Invoke-WearBuild }
+        'shutdown' { Invoke-Shutdown }
+        'sleep' { Invoke-Sleep $lock; $lock = $null }
     }
 } catch {
     Write-Err "ERROR: $($_.Exception.Message)"
     Write-Err $_.ScriptStackTrace
     exit $ExitHarness
 } finally {
-    $lock.Dispose()
+    if ($null -ne $lock) { $lock.Dispose() }
 }
 exit 0

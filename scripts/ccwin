@@ -9,10 +9,16 @@
 # The PC's address, account, paths, and AVD names are this household's, so they live
 # in scripts/ccwin.local.env (gitignored); copy scripts/ccwin.local.env.example.
 #
-# Usage: scripts/ccwin <command> [args]
+# Usage: scripts/ccwin [power-options] <command> [args]
 #   doctor                     Check this box (key, Node 24, CC_COMPANION_URL) and the PC.
-#   status                     The PC's in-use flag, runner lock, and latest run.
+#   status                     The PC's in-use flag, runner lock, desktop session, and latest run.
 #   install-remote             Copy scripts/windows/*.ps1 to the PC's bin folder.
+#   wake [--timeout SEC]       Boot an offline PC via Wake-on-LAN and wait for SSH (no-op if online).
+#   shutdown [--force] [--no-wait] [--timeout SEC] [--delay SEC]
+#                              Shut down (S5) the PC. Refuses if in_use (73), locked (74), or
+#                              an interactive desktop session is active (76, unless --force).
+#   sleep [--force] [--no-wait] [--timeout SEC]
+#                              Put the PC into Standby (S3). Same safety guards as shutdown.
 #   sync [--allow-dirty]       Web build + cap sync here, then check out the same commit on the PC.
 #   gradle <task>...           Run Gradle tasks in frontend/android on the PC.
 #   check                      The Android gate: core tests, lint, unit tests, debug APK.
@@ -27,11 +33,22 @@
 #                              projects) on the PC and assemble wear-companion's bleOnly
 #                              and dualMode debug APKs; --probe adds wear-uwb-probe's.
 #
+# Opt-in power options (before <command>; use only when authorized by the owner):
+#   --wake                     Wake the PC via Wake-on-LAN if it is offline before running <command>.
+#   --shutdown-if-woke         Shut down the PC after <command> only if --wake booted it.
+#   --shutdown                 Shut down the PC after <command> (respects 73/74/76 guards).
+#   --force-shutdown           Pass --force to shutdown when an interactive desktop session is active.
+#   --wake-timeout SEC         Override CCWIN_WAKE_TIMEOUT for --wake.
+#
 # Settings (scripts/ccwin.local.env, or the environment, which wins):
 #   CCWIN_HOST           The PC's ~/.ssh/config Host entry (required).
 #   CCWIN_SSH_KEY        That entry's identity file, checked by doctor (optional).
 #   CCWIN_REMOTE_ROOT    The build account's root folder on the PC (required); it holds
 #                        bin, locks, runs, staging, and repos.
+#   CCWIN_WOL_MAC        The PC's Ethernet MAC address for Wake-on-LAN (required by wake/--wake).
+#   CCWIN_WOL_BROADCAST  Broadcast IPv4 address for WoL magic packets (default 255.255.255.255).
+#   CCWIN_WAKE_TIMEOUT   Seconds to wait for SSH after sending WoL packets (default 180).
+#   CCWIN_SHUTDOWN_TIMEOUT Seconds to wait for SSH to stop answering after shutdown (default 120).
 #   CCWIN_TABLET_AVD     The tablet AVD name (required for test-instrumented tablet).
 #   CCWIN_TV_AVD         The Google TV AVD name (required for test-instrumented tv).
 #   CCWIN_WAIT_SECONDS   Wait this long for the PC's runner lock (default 0: fail at once).
@@ -48,7 +65,8 @@
 # Exit codes: 0 ok, 1 the build or tests failed, 64 usage, 69 a guided routine is live
 # in the household (the live tests refuse to run), 70 harness error, 73 the PC is
 # marked in use by its owner, 74 another job holds the PC's runner lock, 75 the PC is
-# unreachable (asleep, off, or off the network).
+# unreachable (asleep, off, or off the network), 76 an interactive desktop session is
+# active on the PC (shutdown/sleep refused without --force).
 
 set -euo pipefail
 
@@ -56,6 +74,7 @@ readonly EXIT_USAGE=64
 readonly EXIT_HOUSEHOLD_BUSY=69
 readonly EXIT_HARNESS=70
 readonly EXIT_UNREACHABLE=75
+readonly EXIT_INTERACTIVE=76
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO_ROOT
@@ -80,6 +99,12 @@ load_local_env
 readonly CCWIN_HOST="${CCWIN_HOST:-}"
 readonly CCWIN_REMOTE_ROOT="${CCWIN_REMOTE_ROOT:-}"
 readonly CCWIN_WAIT_SECONDS="${CCWIN_WAIT_SECONDS:-0}"
+readonly CCWIN_WOL_MAC="${CCWIN_WOL_MAC:-}"
+readonly CCWIN_WOL_BROADCAST="${CCWIN_WOL_BROADCAST:-255.255.255.255}"
+readonly CCWIN_WAKE_TIMEOUT="${CCWIN_WAKE_TIMEOUT:-180}"
+readonly CCWIN_SHUTDOWN_TIMEOUT="${CCWIN_SHUTDOWN_TIMEOUT:-120}"
+readonly CCWIN_WOL_POLL_SECONDS="${CCWIN_WOL_POLL_SECONDS:-5}"
+readonly CCWIN_OFFLINE_POLL_SECONDS="${CCWIN_OFFLINE_POLL_SECONDS:-2}"
 # The PC's paths, in Windows form for PowerShell and with forward slashes for scp.
 readonly REMOTE_BIN="${CCWIN_REMOTE_ROOT}\\bin"
 readonly REMOTE_ROOT_SCP="${CCWIN_REMOTE_ROOT//\\//}"
@@ -96,6 +121,7 @@ readonly LIVE_GUIDED_STATUSES=(summoning active waiting escalated caregiver_take
 # Fail fast on a sleeping PC, but never kill a long, quiet Gradle step: a dead link is
 # noticed after ServerAliveInterval * ServerAliveCountMax seconds.
 readonly SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 -o ServerAliveCountMax=4)
+readonly SSH_PROBE_OPTS=(-o BatchMode=yes -o ConnectTimeout=3 -o ConnectionAttempts=1)
 
 die() {
   local code="$1"
@@ -248,9 +274,148 @@ cmd_doctor() {
     echo "CC_COMPANION_URL: not set to an https:// URL (sync needs it)"
   fi
   [[ -n "$(env_or_dotenv CCWIN_COMPANION_KEY CC_COMPANION_TEST_API_KEY)" ]] && echo "test device key: set" || echo "test device key: not set (test-instrumented needs CC_COMPANION_TEST_API_KEY in .env)"
+  [[ -n "$CCWIN_WOL_MAC" ]] && echo "wol mac: configured" || echo "wol mac: not set (wake/--wake needs CCWIN_WOL_MAC)"
   echo "== $CCWIN_HOST"
   run_remote_harness doctor || ok=0
   [[ $ok -eq 1 ]] || exit 1
+}
+
+is_nonneg_int() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]]
+}
+
+ssh_is_reachable() {
+  ssh "${SSH_PROBE_OPTS[@]}" "$CCWIN_HOST" "exit 0" >/dev/null 2>&1
+}
+
+send_wol_burst() {
+  local mac="$1" broadcast="$2"
+  python3 - "$mac" "$broadcast" <<'PY'
+import re
+import socket
+import sys
+import time
+
+mac = sys.argv[1].strip()
+broadcast = sys.argv[2].strip()
+if not re.fullmatch(r"([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}", mac):
+    sys.stderr.write(f"ccwin: invalid CCWIN_WOL_MAC '{mac}'\n")
+    sys.exit(64)
+mac_bytes = bytes.fromhex(mac.replace(":", "").replace("-", ""))
+packet = b"\xff" * 6 + mac_bytes * 16
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    for _ in range(3):
+        for port in (9, 7):
+            sock.sendto(packet, (broadcast, port))
+        time.sleep(0.05)
+PY
+}
+
+wait_for_offline() {
+  local timeout="$1" start now elapsed
+  start="$(date +%s)"
+  while true; do
+    if ! ssh_is_reachable; then
+      return 0
+    fi
+    now="$(date +%s)"
+    elapsed=$((now - start))
+    if (( elapsed >= timeout )); then
+      return 1
+    fi
+    [[ "$CCWIN_OFFLINE_POLL_SECONDS" == "0" ]] || sleep "$CCWIN_OFFLINE_POLL_SECONDS"
+  done
+}
+
+cmd_wake() {
+  require_settings CCWIN_WOL_MAC
+  local timeout="$CCWIN_WAKE_TIMEOUT"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --timeout)
+        shift
+        is_nonneg_int "${1:-}" || die "$EXIT_USAGE" "wake: --timeout needs a non-negative integer"
+        timeout="$1"
+        ;;
+      *) die "$EXIT_USAGE" "wake: unknown option '$1'" ;;
+    esac
+    shift
+  done
+
+  if ssh_is_reachable; then
+    echo "ccwin: $CCWIN_HOST is already online"
+    return 0
+  fi
+  echo "ccwin: waking $CCWIN_HOST via $CCWIN_WOL_BROADCAST (timeout ${timeout}s)"
+  local start now elapsed
+  start="$(date +%s)"
+  while true; do
+    send_wol_burst "$CCWIN_WOL_MAC" "$CCWIN_WOL_BROADCAST" || exit $?
+    if ssh_is_reachable; then
+      now="$(date +%s)"
+      elapsed=$((now - start))
+      echo "ccwin: $CCWIN_HOST is online after ${elapsed}s"
+      return 0
+    fi
+    now="$(date +%s)"
+    elapsed=$((now - start))
+    if (( elapsed >= timeout )); then
+      die "$EXIT_UNREACHABLE" "timed out after ${timeout}s waiting for $CCWIN_HOST to wake"
+    fi
+    [[ "$CCWIN_WOL_POLL_SECONDS" == "0" ]] || sleep "$CCWIN_WOL_POLL_SECONDS"
+  done
+}
+
+cmd_power_off() {
+  local action="$1"
+  shift
+  local force=0 wait_off=1 timeout="$CCWIN_SHUTDOWN_TIMEOUT" delay=3
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --force) force=1 ;;
+      --no-wait) wait_off=0 ;;
+      --timeout)
+        shift
+        is_nonneg_int "${1:-}" || die "$EXIT_USAGE" "$action: --timeout needs a non-negative integer"
+        timeout="$1"
+        ;;
+      --delay)
+        shift
+        is_nonneg_int "${1:-}" || die "$EXIT_USAGE" "$action: --delay needs a non-negative integer"
+        delay="$1"
+        ;;
+      *) die "$EXIT_USAGE" "$action: unknown option '$1'" ;;
+    esac
+    shift
+  done
+
+  local ps_args=()
+  [[ $force -eq 1 ]] && ps_args+=(-Force)
+  [[ "$action" == "shutdown" ]] && ps_args+=(-DelaySeconds "$delay")
+
+  local out rc=0
+  out="$(run_remote_harness "$action" "${ps_args[@]}" 2>&1)" || rc=$?
+  if [[ $rc -eq $EXIT_UNREACHABLE ]]; then
+    echo "ccwin: $CCWIN_HOST is already offline"
+    return 0
+  fi
+  if [[ "$action" == "sleep" && $rc -eq 255 && "$out" == *"sleep: entering standby"* ]]; then
+    rc=0
+  fi
+  if [[ $rc -ne 0 ]]; then
+    printf '%s\n' "$out" >&2
+    exit "$rc"
+  fi
+  [[ -z "$out" ]] || printf '%s\n' "$out" | tr -d '\r'
+
+  if [[ $wait_off -eq 1 ]]; then
+    echo "ccwin: waiting for $CCWIN_HOST to go offline (timeout ${timeout}s)"
+    if ! wait_for_offline "$timeout"; then
+      die "$EXIT_HARNESS" "timed out after ${timeout}s waiting for $CCWIN_HOST to go offline"
+    fi
+    echo "ccwin: $CCWIN_HOST is offline ($action confirmed)"
+  fi
 }
 
 cmd_install_remote() {
@@ -444,18 +609,16 @@ cmd_fetch() {
   echo "$dest/$run_id"
 }
 
-main() {
-  [[ $# -gt 0 ]] || usage
+dispatch_command() {
   local command="$1"
   shift
-  case "$command" in
-    -h | --help | help) usage ;;
-  esac
-  require_settings CCWIN_HOST CCWIN_REMOTE_ROOT
   case "$command" in
     doctor) cmd_doctor ;;
     status) run_remote_harness status ;;
     install-remote) cmd_install_remote ;;
+    wake) cmd_wake "$@" ;;
+    shutdown) cmd_power_off shutdown "$@" ;;
+    sleep) cmd_power_off sleep "$@" ;;
     sync) cmd_sync "$@" ;;
     gradle)
       [[ $# -gt 0 ]] || die "$EXIT_USAGE" "gradle needs at least one task"
@@ -468,6 +631,76 @@ main() {
     wear-build) cmd_wear_build "$@" ;;
     *) die "$EXIT_USAGE" "unknown command '$command' (scripts/ccwin --help)" ;;
   esac
+}
+
+main() {
+  local do_wake=0 shutdown_mode="none" force_shutdown=0 wake_timeout="$CCWIN_WAKE_TIMEOUT"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -h | --help | help) usage ;;
+      --wake) do_wake=1 ;;
+      --shutdown) shutdown_mode="always" ;;
+      --shutdown-if-woke) shutdown_mode="if-woke" ;;
+      --force-shutdown) force_shutdown=1 ;;
+      --wake-timeout)
+        shift
+        is_nonneg_int "${1:-}" || die "$EXIT_USAGE" "--wake-timeout needs a non-negative integer"
+        wake_timeout="$1"
+        ;;
+      --*) die "$EXIT_USAGE" "unknown option '$1' (scripts/ccwin --help)" ;;
+      *) break ;;
+    esac
+    shift
+  done
+
+  [[ $# -gt 0 ]] || usage
+  local command="$1"
+  shift
+  case "$command" in
+    -h | --help | help) usage ;;
+    doctor | status | install-remote | wake | shutdown | sleep | sync | gradle | check | test-instrumented | avd-setup | adb | fetch | wear-build) ;;
+    *) die "$EXIT_USAGE" "unknown command '$command' (scripts/ccwin --help)" ;;
+  esac
+
+  require_settings CCWIN_HOST CCWIN_REMOTE_ROOT
+
+  if [[ $do_wake -eq 0 && "$shutdown_mode" == "none" ]]; then
+    dispatch_command "$command" "$@"
+    return
+  fi
+
+  local woke_here=0
+  if [[ $do_wake -eq 1 ]]; then
+    require_settings CCWIN_WOL_MAC
+    if ! ssh_is_reachable; then
+      cmd_wake --timeout "$wake_timeout"
+      woke_here=1
+    else
+      echo "ccwin: $CCWIN_HOST is already online"
+    fi
+  fi
+
+  local cmd_rc=0
+  ( dispatch_command "$command" "$@" ) || cmd_rc=$?
+
+  local should_shutdown=0
+  if [[ "$shutdown_mode" == "always" ]]; then
+    should_shutdown=1
+  elif [[ "$shutdown_mode" == "if-woke" && $woke_here -eq 1 ]]; then
+    should_shutdown=1
+  fi
+
+  if [[ $should_shutdown -eq 1 ]]; then
+    local sd_args=()
+    [[ $force_shutdown -eq 1 ]] && sd_args+=(--force)
+    local sd_rc=0
+    ( cmd_power_off shutdown "${sd_args[@]}" ) || sd_rc=$?
+    if [[ $cmd_rc -eq 0 && $sd_rc -ne 0 ]]; then
+      exit "$sd_rc"
+    fi
+  fi
+
+  exit "$cmd_rc"
 }
 
 main "$@"

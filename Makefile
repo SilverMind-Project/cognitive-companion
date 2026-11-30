@@ -240,6 +240,8 @@ clean:
 # The Android companion shell, built and tested on the Windows build PC over SSH
 # (scripts/ccwin, scripts/windows/README.md). Never part of check or check-all, which
 # must pass with that PC off. Needs CC_COMPANION_URL (the https:// companion page).
+# When authorized to power-cycle the PC, wake before and shut down after (e.g.
+# `scripts/ccwin wake && make check-android-remote && scripts/ccwin shutdown`).
 .PHONY: check-android-remote
 check-android-remote:
 	scripts/ccwin sync

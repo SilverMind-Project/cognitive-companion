@@ -22,11 +22,18 @@ _SCRIPT = _REPO / "scripts" / "ccwin"
 _FAKE_SSH = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_LOG"
 if [[ ! -t 0 ]]; then cat >> "$FAKE_STDIN"; fi
-case "${FAKE_SSH_MODE:-ok}" in
+if [[ -n "${FAKE_SSH_STATE_FILE:-}" && -f "$FAKE_SSH_STATE_FILE" ]]; then
+  mode="$(head -n 1 "$FAKE_SSH_STATE_FILE")"
+  tail -n +2 "$FAKE_SSH_STATE_FILE" > "$FAKE_SSH_STATE_FILE.tmp" && mv "$FAKE_SSH_STATE_FILE.tmp" "$FAKE_SSH_STATE_FILE"
+else
+  mode="${FAKE_SSH_MODE:-ok}"
+fi
+case "$mode" in
   ok) echo "remote ok"; exit 0 ;;
   unreachable) echo "ssh: connect to host 192.0.2.30 port 22: Connection timed out" >&2; exit 255 ;;
   remote255) echo "remote tool failed" >&2; exit 255 ;;
-  *) exit "$FAKE_SSH_MODE" ;;
+  sleep_disconnect) echo "sleep: entering standby (S3, force=False)"; exit 255 ;;
+  *) exit "$mode" ;;
 esac
 """
 
@@ -331,3 +338,164 @@ def test_the_companion_commands_still_target_this_repository(harness):
     harness("status")
 
     assert "-Repo cognitive-companion" in harness.log.read_text()
+
+
+def test_wake_requires_wol_mac(harness):
+    result = harness("wake")
+
+    assert result.returncode == 64
+    assert "CCWIN_WOL_MAC" in result.stderr
+    assert harness.log.read_text() == ""
+
+
+def test_wake_is_a_noop_when_pc_is_already_online(harness):
+    result = harness(
+        "wake",
+        CCWIN_WOL_MAC="02:00:5e:10:00:30",
+        CCWIN_WOL_BROADCAST="127.0.0.1",
+    )
+
+    assert result.returncode == 0
+    assert "already online" in result.stdout
+
+
+def test_wake_rejects_malformed_mac_when_pc_is_offline(harness):
+    result = harness(
+        "wake",
+        FAKE_SSH_MODE="unreachable",
+        CCWIN_WOL_MAC="not-a-mac",
+        CCWIN_WOL_BROADCAST="127.0.0.1",
+        CCWIN_WOL_POLL_SECONDS="0",
+    )
+
+    assert result.returncode == 64
+    assert "invalid CCWIN_WOL_MAC" in result.stderr
+
+
+def test_wake_sends_magic_packet_and_waits_for_ssh(harness, tmp_path):
+    state = tmp_path / "ssh_state.txt"
+    state.write_text("unreachable\nok\n")
+
+    result = harness(
+        "wake",
+        FAKE_SSH_STATE_FILE=str(state),
+        CCWIN_WOL_MAC="02:00:5e:10:00:30",
+        CCWIN_WOL_BROADCAST="127.0.0.1",
+        CCWIN_WOL_POLL_SECONDS="0",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "waking buildpc" in result.stdout
+    assert "is online" in result.stdout
+
+
+def test_shutdown_calls_remote_harness_and_waits_until_offline(harness, tmp_path):
+    state = tmp_path / "ssh_state.txt"
+    state.write_text("ok\nunreachable\n")
+
+    result = harness(
+        "shutdown",
+        FAKE_SSH_STATE_FILE=str(state),
+        CCWIN_OFFLINE_POLL_SECONDS="0",
+    )
+
+    assert result.returncode == 0, result.stderr
+    calls = harness.log.read_text().splitlines()
+    assert "ccwin-remote.ps1' shutdown" in calls[0]
+    assert "'-DelaySeconds' '3'" in calls[0]
+    assert "'-Force'" not in calls[0]
+    assert "offline (shutdown confirmed)" in result.stdout
+
+
+def test_shutdown_passes_force_and_propagates_interactive_refusal(harness):
+    refused = harness("shutdown", FAKE_SSH_MODE="76")
+    assert refused.returncode == 76
+
+    forced = harness("shutdown", "--force", "--no-wait")
+    assert forced.returncode == 0
+    calls = harness.log.read_text().splitlines()
+    assert "'-Force'" in calls[-1]
+
+
+def test_shutdown_is_a_noop_when_already_offline(harness):
+    result = harness("shutdown", FAKE_SSH_MODE="unreachable")
+
+    assert result.returncode == 0
+    assert "already offline" in result.stdout
+
+
+def test_sleep_treats_standby_disconnect_as_success(harness, tmp_path):
+    state = tmp_path / "ssh_state.txt"
+    state.write_text("sleep_disconnect\nunreachable\n")
+
+    result = harness(
+        "sleep",
+        FAKE_SSH_STATE_FILE=str(state),
+        CCWIN_OFFLINE_POLL_SECONDS="0",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "offline (sleep confirmed)" in result.stdout
+
+
+def test_power_flags_wake_and_shutdown_if_woke(harness, tmp_path):
+    state = tmp_path / "ssh_state.txt"
+    # 1: --wake initial probe (offline)
+    # 2: cmd_wake initial probe (offline)
+    # 3: cmd_wake post-WoL probe (online)
+    # 4: status command (ok)
+    # 5: shutdown command (ok)
+    # 6: wait_for_offline probe (unreachable)
+    state.write_text("unreachable\nunreachable\nok\nok\nok\nunreachable\n")
+
+    result = harness(
+        "--wake",
+        "--shutdown-if-woke",
+        "status",
+        FAKE_SSH_STATE_FILE=str(state),
+        CCWIN_WOL_MAC="02:00:5e:10:00:30",
+        CCWIN_WOL_BROADCAST="127.0.0.1",
+        CCWIN_WOL_POLL_SECONDS="0",
+        CCWIN_OFFLINE_POLL_SECONDS="0",
+    )
+
+    assert result.returncode == 0, result.stderr
+    calls = harness.log.read_text()
+    assert "ccwin-remote.ps1' status" in calls
+    assert "ccwin-remote.ps1' shutdown" in calls
+
+
+def test_shutdown_if_woke_does_not_shutdown_when_already_online(harness):
+    result = harness(
+        "--wake",
+        "--shutdown-if-woke",
+        "status",
+        CCWIN_WOL_MAC="02:00:5e:10:00:30",
+        CCWIN_WOL_BROADCAST="127.0.0.1",
+    )
+
+    assert result.returncode == 0, result.stderr
+    calls = harness.log.read_text()
+    assert "ccwin-remote.ps1' status" in calls
+    assert "ccwin-remote.ps1' shutdown" not in calls
+
+
+def test_shutdown_still_runs_when_wrapped_command_fails_and_preserves_exit_code(harness, tmp_path):
+    state = tmp_path / "ssh_state.txt"
+    # 1: status fails (exit 1)
+    # 2: shutdown succeeds (ok)
+    # 3: wait_for_offline sees unreachable
+    state.write_text("1\nok\nunreachable\n")
+
+    result = harness(
+        "--shutdown",
+        "--force-shutdown",
+        "status",
+        FAKE_SSH_STATE_FILE=str(state),
+        CCWIN_OFFLINE_POLL_SECONDS="0",
+    )
+
+    assert result.returncode == 1
+    calls = harness.log.read_text()
+    assert "ccwin-remote.ps1' shutdown" in calls
+    assert "'-Force'" in calls

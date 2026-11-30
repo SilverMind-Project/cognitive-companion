@@ -74,10 +74,40 @@ one fails. Run `scripts/ccwin install-remote` after changing `ccwin-remote.ps1`.
 - **One job at a time.** `<root>\locks\runner.lock` is held open for the whole job, so a
   killed session releases it. A second job exits 74 at once, or waits up to
   `CCWIN_WAIT_SECONDS`.
-- **A sleeping PC fails fast** (exit 75) instead of retrying.
+- **A sleeping PC fails fast** (exit 75) instead of retrying, unless the caller
+  explicitly opts into Wake-on-LAN.
+
+## Wake-on-LAN and automated shutdown (opt-in)
+
+When the owner authorizes booting or shutting down the PC for a build or test run, set
+`CCWIN_WOL_MAC` and `CCWIN_WOL_BROADCAST` in `scripts/ccwin.local.env` (never commit
+them). Agents must only use power commands when requested or authorized by the owner.
+
+```bash
+scripts/ccwin wake                                # send WoL packets and wait for SSH
+scripts/ccwin shutdown                            # graceful S5 shutdown (no-op if offline)
+scripts/ccwin sleep                               # Standby (S3)
+scripts/ccwin --wake --shutdown-if-woke check     # boot if off, run check, shut down only if this call woke it
+scripts/ccwin --wake --shutdown-if-woke wear-build
+```
+
+For multi-step targets (`make check-android-remote`, `make check-android-live`), wake
+once before the sequence and shut down once afterwards (or wrap with `winpc run --wake
+--shutdown-if-woke -- make check-android-remote`).
+
+Shutdown and sleep always respect `in_use.flag` (exit 73) and `runner.lock` (exit 74).
+They also refuse with exit 76 if an interactive Windows desktop session (`explorer.exe`)
+is logged in; pass `--force` (or `--force-shutdown` with power flags) only when the
+owner explicitly authorizes shutting down an active desktop session.
+
+**One-time Windows privilege for non-admin SSH shutdown:** OpenSSH creates a `NETWORK`
+logon, so `shutdown.exe` requires `SeRemoteShutdownPrivilege` ("Force shutdown from a
+remote system") on the build account (without adding it to Administrators). Verify with
+`scripts/ccwin doctor` (`remote_shutdown_privilege=...`).
 
 Exit codes: 0 ok, 1 build or test failure, 64 usage, 69 a guided routine is live (live
-tests refuse), 70 harness error, 73 PC in use, 74 runner lock held, 75 PC unreachable.
+tests refuse), 70 harness error, 73 PC in use, 74 runner lock held, 75 PC unreachable,
+76 interactive desktop session active (shutdown/sleep refused without `--force`).
 
 ## The live device tests
 

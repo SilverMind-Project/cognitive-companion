@@ -155,7 +155,7 @@ minio:
   secret_key: "${MINIO_SECRET_KEY}"
   bucket: "ai-media"
   config_bucket: "cognitive-companion"
-  secure: false
+  secure: true
   presigned_expiry_hours: 24
 
 # Event aggregation

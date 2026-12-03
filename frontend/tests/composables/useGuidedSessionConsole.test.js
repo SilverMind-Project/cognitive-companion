@@ -166,4 +166,57 @@ describe("useGuidedSessionConsole", () => {
     await flushPromises();
     expect(mockApi.advanceGuidedSession).toHaveBeenCalledWith("7");
   });
+
+  it("hydrates escalationBanner on initial load for escalated sessions and clears on resolution", async () => {
+    mockApi.getGuidedSessionDetail.mockResolvedValueOnce({
+      session: SESSION,
+      current_step: {
+        ord: 0,
+        prompt_text: "Pour water.",
+        completion_gate: { kinds: ["response"] },
+        is_safety_critical: false,
+      },
+      recent_events: [
+        {
+          id: 12,
+          kind: "escalation",
+          step_ord: 0,
+          actor: "system",
+          at: "2026-06-01T10:05:30Z",
+          detail: { reason: "step_timeout", emergency: false, urgent: true },
+        },
+      ],
+      recent_transcript: [],
+    });
+
+    const { state } = mountComposable();
+    await flushPromises();
+    expect(state.escalationBanner).not.toBeNull();
+    expect(state.escalationBanner.reason).toBe("step_timeout");
+    expect(state.escalationBanner.urgent).toBe(true);
+
+    mockApi.getGuidedSessionDetail.mockResolvedValueOnce({
+      session: { ...SESSION, status: "active" },
+      current_step: {
+        ord: 0,
+        prompt_text: "Pour water.",
+        completion_gate: { kinds: ["response"] },
+        is_safety_critical: false,
+      },
+      recent_events: [],
+      recent_transcript: [],
+    });
+    capturedOnMessage({
+      type: "guided_session_update",
+      session_id: 7,
+      status: "active",
+      current_step_ord: 0,
+      event_kind: "takeover_ended",
+      actor: "caregiver",
+      detail: null,
+      at: "2026-06-01T10:07:00Z",
+    });
+    await flushPromises();
+    expect(state.escalationBanner).toBeNull();
+  });
 });

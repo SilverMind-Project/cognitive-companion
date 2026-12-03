@@ -176,7 +176,11 @@ def test_auth_yaml_covers_takeover_routes() -> None:
     roles = data["roles"]
 
     assert "guided_sessions:read" in roles["caregiver"]
+    assert "guided_sessions:takeover" in roles["caregiver"]
+    assert "guided_sessions:takeover" in roles["caregiver_admin"]
     assert "guided_sessions:takeover" in roles["admin"]
+    assert "routines:write" in roles["caregiver"]
+    assert "routines:write" in roles["caregiver_admin"]
 
 
 def _tablet() -> AuthContext:

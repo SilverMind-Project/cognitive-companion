@@ -4,6 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 const mocks = vi.hoisted(() => ({
   api: {
     getGatePresets: vi.fn(),
+    getGateGraphs: vi.fn(),
     createGateGraph: vi.fn(),
     getActivityTypeOptions: vi.fn().mockResolvedValue({ activity_types: ["cooking"] }),
   },
@@ -69,7 +70,7 @@ const stubs = {
   },
   GateEditorDialog: {
     name: "GateEditorDialog",
-    props: ["modelValue", "gate"],
+    props: ["modelValue", "gate", "personId", "cameraIds", "zoneId"],
     template: "<div class='gate-editor-dialog-stub' :data-open='modelValue' />",
   },
 };
@@ -87,6 +88,7 @@ describe("CompletionGateEditor (VG08)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.api.getGatePresets.mockResolvedValue(PRESETS);
+    mocks.api.getGateGraphs.mockResolvedValue({ items: [] });
     mocks.api.createGateGraph.mockResolvedValue({ id: 99 });
   });
 
@@ -161,5 +163,32 @@ describe("CompletionGateEditor (VG08)", () => {
     const gate = wrapper.emitted("update:modelValue").at(-1)[0];
     expect(gate.zone_presence).toEqual({ zone_id: 5 });
     expect(gate.zone).toBeUndefined();
+  });
+
+  it("allows attaching an existing gate graph and forwards preview context to GateEditorDialog", async () => {
+    mocks.api.getGateGraphs.mockResolvedValue({
+      items: [{ id: 17, name: "Shared Kettle Gate" }],
+    });
+    const wrapper = mount(CompletionGateEditor, {
+      props: {
+        modelValue: { kinds: ["response", "vision_confirm"], vision: {} },
+        personId: "resident-1",
+        cameraIds: ["cam-1"],
+        zoneId: 4,
+      },
+      global: { stubs, mocks: { $vuetify: { display: { smAndDown: false } } } },
+    });
+    await flushPromises();
+
+    const existingSelect = wrapper.find('[data-label="Or attach existing gate graph"]');
+    expect(existingSelect.exists()).toBe(true);
+    existingSelect.element.value = "17";
+    await existingSelect.trigger("change");
+    expect(wrapper.emitted("update:modelValue").at(-1)[0].vision.gate_graph_rule_id).toBe(17);
+
+    const dialog = wrapper.findComponent({ name: "GateEditorDialog" });
+    expect(dialog.props("personId")).toBe("resident-1");
+    expect(dialog.props("cameraIds")).toEqual(["cam-1"]);
+    expect(dialog.props("zoneId")).toBe(4);
   });
 });

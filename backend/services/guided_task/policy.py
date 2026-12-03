@@ -41,7 +41,7 @@ def _pick(step_val: int | None, routine_val: int | None, global_val: int) -> int
     return global_val
 
 
-def resolve_policy(routine: Any, step: Any, settings: Any) -> ResolvedPolicy:
+def resolve_policy(routine: Any, step: Any | None, settings: Any) -> ResolvedPolicy:
     """Resolve guided_task policy with precedence: step, routine, global.
 
     A None override at a level falls through to the next level. Global values
@@ -49,12 +49,12 @@ def resolve_policy(routine: Any, step: Any, settings: Any) -> ResolvedPolicy:
     """
     return ResolvedPolicy(
         step_timeout_s=_pick(
-            step.step_timeout_s_override,
+            step.step_timeout_s_override if step is not None else None,
             routine.step_timeout_s_override,
             settings.as_int("guided_task.step_timeout_s"),
         ),
         max_step_attempts=_pick(
-            step.max_step_attempts_override,
+            step.max_step_attempts_override if step is not None else None,
             routine.max_step_attempts_override,
             settings.as_int("guided_task.max_step_attempts"),
         ),

@@ -280,3 +280,35 @@ async def test_park_budget_capped_by_setting(db_factory, db_session):
     assert result.success is True
     assert before + timedelta(seconds=max_pipeline_park_s - 1) <= result.wait_until
     assert result.wait_until <= after + timedelta(seconds=max_pipeline_park_s + 1)
+
+
+@pytest.mark.asyncio
+async def test_park_budget_honors_routine_resume_grace_override(db_factory, db_session):
+    routine = _add_routine(db_session)
+    routine.resume_grace_s_override = 1200
+    db_session.commit()
+
+    guided_task = _GuidedTask()
+    handler = GuidedTaskStartStep()
+    services = ServiceContainer(db_factory=db_factory, guided_task=guided_task)
+
+    before = datetime.now(UTC)
+    result = await handler.execute(
+        _Step(
+            id=1,
+            step_type="guided_task_start",
+            config_json={"routine_id": routine.id, "summon_timeout_s": 60},
+        ),
+        _Execution(id=10),
+        {},
+        None,
+        services,
+    )
+    after = datetime.now(UTC)
+
+    step_budget_s = settings.as_int("guided_task.step_timeout_s") * settings.as_int(
+        "guided_task.max_step_attempts"
+    )
+    expected_park_s = 60 + step_budget_s + 1200
+    assert before + timedelta(seconds=expected_park_s - 1) <= result.wait_until
+    assert result.wait_until <= after + timedelta(seconds=expected_park_s + 1)

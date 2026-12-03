@@ -75,7 +75,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import AppDialog from "@/components/common/AppDialog.vue";
 import PipelineCanvas from "@/components/pipeline/PipelineCanvas.vue";
 import { api } from "@/services/api.js";
@@ -84,6 +84,9 @@ import { useNotify } from "@/composables/useNotify.js";
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
   gate: { type: Object, default: () => ({}) },
+  personId: { type: String, default: null },
+  cameraIds: { type: Array, default: () => [] },
+  zoneId: { type: Number, default: null },
 });
 
 const emit = defineEmits(["update:modelValue", "save", "close"]);
@@ -95,19 +98,33 @@ const profileItems = [
   { title: "Confirm (heavy)", value: "confirm" },
   { title: "Watch (cheap)", value: "watch" },
 ];
-const previewPersonId = ref("");
+const previewPersonId = ref(props.personId || "");
 const previewProfile = ref("confirm");
 const previewLoading = ref(false);
 const verdict = ref(null);
+
+watch(
+  () => props.personId,
+  (next) => {
+    if (next && !previewPersonId.value) previewPersonId.value = next;
+  },
+);
 
 async function runPreview() {
   if (!ruleId.value) return;
   previewLoading.value = true;
   try {
-    verdict.value = await api.testRunGateGraph(ruleId.value, {
-      person_id: previewPersonId.value || null,
+    const payload = {
+      person_id: previewPersonId.value || props.personId || null,
       profile: previewProfile.value,
-    });
+    };
+    if (Array.isArray(props.cameraIds) && props.cameraIds.length > 0) {
+      payload.camera_ids = props.cameraIds;
+    }
+    if (props.zoneId !== null && props.zoneId !== undefined) {
+      payload.zone_id = props.zoneId;
+    }
+    verdict.value = await api.testRunGateGraph(ruleId.value, payload);
   } catch (error) {
     notify.error(`Preview failed: ${error.message || error}`);
   } finally {

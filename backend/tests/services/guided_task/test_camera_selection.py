@@ -307,3 +307,54 @@ async def test_tagged_never_reads_visibility_polygon() -> None:
     )
 
     assert cameras == [ResolvedCamera(id="room-cam", source="cts")]
+
+
+def test_sensor_room_camera_topology_returns_cts_and_recamera_in_room(
+    db_session, db_factory
+) -> None:
+    from backend.models.cts_camera import CtsCamera
+    from backend.models.room import Room
+    from backend.models.sensor import Sensor
+    from backend.services.guided_task.camera_selection import SensorRoomCameraTopology
+
+    kitchen = Room(name="Kitchen")
+    hall = Room(name="Hall")
+    db_session.add_all([kitchen, hall])
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            CtsCamera(id="cts-kitchen-1", name="Kitchen RTSP", room_id=kitchen.id, enabled=True),
+            CtsCamera(
+                id="cts-kitchen-off", name="Disabled RTSP", room_id=kitchen.id, enabled=False
+            ),
+            CtsCamera(id="cts-hall-1", name="Hall RTSP", room_id=hall.id, enabled=True),
+            Sensor(
+                id="recam-kitchen-1",
+                name="Kitchen reCamera",
+                sensor_type="camera",
+                room_id=kitchen.id,
+                enabled=True,
+            ),
+            Sensor(
+                id="motion-kitchen-1",
+                name="Kitchen PIR",
+                sensor_type="motion",
+                room_id=kitchen.id,
+                enabled=True,
+            ),
+            # Shared ID across both tables is deduplicated deterministically.
+            Sensor(
+                id="cts-kitchen-1",
+                name="Duplicate Camera Row",
+                sensor_type="camera",
+                room_id=kitchen.id,
+                enabled=True,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    topology = SensorRoomCameraTopology(db_factory)
+    assert topology.cameras_in_room(kitchen.id) == ["cts-kitchen-1", "recam-kitchen-1"]
+    assert topology.cameras_in_room(hall.id) == ["cts-hall-1"]

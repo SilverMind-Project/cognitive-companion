@@ -102,4 +102,29 @@ describe("GateEditorDialog", () => {
     expect(wrapper.text()).toContain("90%");
     expect(wrapper.text()).toContain("1 model call");
   });
+
+  it("forwards personId, cameraIds, and zoneId to testRunGateGraph", async () => {
+    mocks.api.testRunGateGraph.mockResolvedValue({
+      complete: false,
+      confidence: 0.2,
+      reason: "kettle not visible",
+      cost: { model_calls: 1, frames: 2, latency_ms: 35 },
+      profile: "confirm",
+    });
+    const wrapper = mountGateEditorDialog({
+      gate: { vision: { gate_graph_rule_id: 7 } },
+      personId: "resident-1",
+      cameraIds: ["kitchen-cam-1"],
+      zoneId: 3,
+    });
+    const runBtn = wrapper.findAll("button").find((b) => b.text().includes("Run preview"));
+    await runBtn.trigger("click");
+    await flushPromises();
+    expect(mocks.api.testRunGateGraph).toHaveBeenCalledWith(7, {
+      person_id: "resident-1",
+      profile: "confirm",
+      camera_ids: ["kitchen-cam-1"],
+      zone_id: 3,
+    });
+  });
 });

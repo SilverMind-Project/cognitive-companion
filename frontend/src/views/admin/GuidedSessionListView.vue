@@ -94,12 +94,12 @@ const router = useRouter();
 const { notify } = useNotify();
 
 const headers = [
-  { title: "ID", key: "id", width: 80 },
-  { title: "Person", key: "person_id" },
-  { title: "Routine", key: "routine_id", width: 100 },
-  { title: "Status", key: "status", width: 160 },
-  { title: "Step", key: "current_step_ord", width: 80 },
-  { title: "Started", key: "started_at" },
+  { title: "ID", key: "id", width: 80, sortable: false },
+  { title: "Person", key: "person_id", sortable: false },
+  { title: "Routine", key: "routine_id", width: 100, sortable: false },
+  { title: "Status", key: "status", width: 160, sortable: false },
+  { title: "Step", key: "current_step_ord", width: 80, sortable: false },
+  { title: "Started", key: "started_at", sortable: false },
   { title: "", key: "actions", width: 60, sortable: false },
 ];
 

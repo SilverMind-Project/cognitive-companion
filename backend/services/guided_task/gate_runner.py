@@ -307,12 +307,15 @@ class GateGraphRunner:
             confirm_min_interval_s = settings.as_float("guided_task.vision.confirm.min_interval_s")
         except Exception:  # noqa: BLE001
             confirm_min_interval_s = 15.0
-        # Slack ceiling: the largest configured confirm min_interval_s, times
-        # 4, so the TTL memory bound never evicts a verdict the freshness
-        # check would still consider fresh.
+        # Memory bound only (never the freshness gate: get_fresh enforces
+        # explicit min_interval_s). Must outlive per-step min_interval_s overrides.
         self.cache = _CoolOffCache(
-            ttl_s=max(confirm_min_interval_s or 15.0, 1.0) * 4, time_fn=self._time_fn
+            ttl_s=max(3600.0, float(confirm_min_interval_s or 15.0) * 4), time_fn=self._time_fn
         )
+
+    def now(self) -> datetime:
+        """Current UTC timestamp from the runner's injected clock."""
+        return self._time_fn()
 
     async def run(
         self,

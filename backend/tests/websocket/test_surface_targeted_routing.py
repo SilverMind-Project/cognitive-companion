@@ -103,17 +103,30 @@ async def test_ws_manager_falls_back_to_broadcast_when_target_surface_offline() 
 
     await manager.send_to_surface("hallway-tablet", {"type": "guided_session_state"})
     await manager.send_to_surface("hallway-tablet", {"type": "enable_microphone"})
+    await manager.send_backend_task("Expired prompt.", ttl_seconds=-1, surface_id="hallway-tablet")
     await manager.send_backend_task("Fill the kettle.", surface_id="hallway-tablet")
 
-    # Resident-safe content still reaches her on another screen...
+    # Visual resident-safe card still reaches another screen if her room tablet dies...
     assert kitchen.of_type("guided_session_state")
     assert bedroom.of_type("guided_session_state")
-    # ...but microphone cues never open a mic in another room when a target surface is known.
+    # ...but microphone cues and spoken prompts stay scoped to the target surface, never
+    # opening a mic or speaking into another room when surface_id is explicitly set.
     assert kitchen.of_type("enable_microphone") == []
     assert bedroom.of_type("enable_microphone") == []
-    # ...and the prompt waits on the shared queue for whichever session is free.
     assert shared.prompts == []
+    assert manager.prompt_queue.empty()
+    assert manager.pending_surface_prompt_count("hallway-tablet") == 1
+
+    # When the target surface reconnects within TTL, only the non-expired prompt flushes to it.
+    reconnected_hallway = _AudioSession()
+    manager.register_audio_handler(reconnected_hallway, surface_id="hallway-tablet")
+    assert [p[0] for p in reconnected_hallway.prompts] == ["Fill the kettle."]
+    assert manager.pending_surface_prompt_count("hallway-tablet") == 0
+
+    # Untargeted prompts (surface_id=None) still use the shared house-wide queue.
+    await manager.send_backend_task("House announcement.", surface_id=None)
     assert manager.prompt_queue.qsize() == 1
+
     # A known offline surface is not "reached": guided routines summon instead of speaking elsewhere.
     assert manager.reaches_surface("hallway-tablet") is False
     assert manager.reaches_surface(None) is True

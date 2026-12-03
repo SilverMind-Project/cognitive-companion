@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -74,6 +75,9 @@ class ConnectionManager:
         # delivery's instruction is applied by whichever session consumed its prompt,
         # so a release must reach all of them.
         self._audio_handlers: dict[CompanionAudioSession, str | None] = {}
+        # Bounded per-surface prompt buffer for brief Wi-Fi drops so a prompt targeted
+        # at a specific room is never spoken by another room's companion surface.
+        self._pending_surface_prompts: dict[str, deque[PromptItem]] = {}
         self._attention: dict[str, SurfaceAttention] = {}
 
     async def connect(
@@ -263,25 +267,17 @@ class ConnectionManager:
     ) -> None:
         """Queue a prompt for the realtime AI backend.
 
-        With ``surface_id`` and a live audio session on that surface, the prompt goes
-        to that session alone. Otherwise it joins the shared queue, which the first
-        free audio session takes. Expires after ``ttl_seconds`` if not consumed.
-
-        Args:
-            prompt: The text to send to Gemini Live.
-            callback: Optional callback invoked on turn completion.
-            ttl_seconds: Expiry for unconsumed prompts.
-            voice_instruction: When non-empty, composed into the Gemini
-                system instruction before sending. See the unified
-                composition rule in VoiceInstructionConfig.compose().
-            metadata: Structured dict with execution_id, step_id, etc.
-                Replaces the ad-hoc [System context: ...] text annotation.
-            surface_id: The companion surface in the resident's room, if known.
+        With ``surface_id`` set, the prompt goes exclusively to that surface:
+        immediately if an audio session is live on it, or into its bounded per-surface
+        buffer until the surface reconnects or ``ttl_seconds`` expires (never onto the
+        shared house-wide queue where another room could speak it). When ``surface_id``
+        is None, the prompt joins the shared queue for the first free audio session.
         """
+        now_ts = time.time()
         item: PromptItem = (
             prompt,
             callback,
-            time.time() + ttl_seconds,
+            now_ts + ttl_seconds,
             voice_instruction,
             metadata or {},
         )
@@ -290,6 +286,21 @@ class ConnectionManager:
             handler.enqueue_prompt(item)
             logger.info("ws_backend_task_routed", surface_id=surface_id)
             return
+        if surface_id is not None:
+            buf = self._prune_surface_prompts(surface_id, now_ts)
+            if buf is None:
+                if len(self._pending_surface_prompts) >= 64:
+                    oldest_key = next(iter(self._pending_surface_prompts))
+                    self._pending_surface_prompts.pop(oldest_key, None)
+                buf = deque(maxlen=32)
+                self._pending_surface_prompts[surface_id] = buf
+            buf.append(item)
+            logger.info(
+                "ws_backend_task_buffered_for_surface",
+                surface_id=surface_id,
+                pending=len(buf),
+            )
+            return
         await self.prompt_queue.put(item)
         logger.info(
             "ws_backend_task_queued",
@@ -297,12 +308,39 @@ class ConnectionManager:
             surface_id=surface_id,
         )
 
+    def pending_surface_prompt_count(self, surface_id: str) -> int:
+        """Number of non-expired prompts waiting for ``surface_id`` to reconnect."""
+        buf = self._prune_surface_prompts(surface_id, time.time())
+        return len(buf) if buf is not None else 0
+
+    def _prune_surface_prompts(self, surface_id: str, now_ts: float) -> deque[PromptItem] | None:
+        buf = self._pending_surface_prompts.get(surface_id)
+        if buf is None:
+            return None
+        while buf and buf[0][2] <= now_ts:
+            buf.popleft()
+        if not buf:
+            self._pending_surface_prompts.pop(surface_id, None)
+            return None
+        return buf
+
     def register_audio_handler(
         self, handler: CompanionAudioSession, *, surface_id: str | None = None
     ) -> None:
         """Track a live audio session (and its surface) for routing and releases."""
         self._audio_handlers.pop(handler, None)
         self._audio_handlers[handler] = surface_id
+        if surface_id is not None:
+            buf = self._prune_surface_prompts(surface_id, time.time())
+            if buf is not None:
+                self._pending_surface_prompts.pop(surface_id, None)
+                for item in buf:
+                    handler.enqueue_prompt(item)
+                logger.info(
+                    "ws_backend_task_flushed_on_reconnect",
+                    surface_id=surface_id,
+                    flushed=len(buf),
+                )
 
     def unregister_audio_handler(self, handler: CompanionAudioSession) -> None:
         """Stop tracking an audio session that has ended."""

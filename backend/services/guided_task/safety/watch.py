@@ -37,6 +37,9 @@ from backend.models.guided_task import RoutineStep
 from backend.services.guided_task.camera_selection import (
     IdentityResolver,
     ResolvedCamera,
+    _dedupe,
+    _log_and_cap_tagged,
+    _tag_cameras,
     select_cameras_tagged,
 )
 from backend.services.guided_task.store import GuidedTaskStore
@@ -167,7 +170,9 @@ class GuidedTaskSafetyWatch:
             )
 
         if (left_expected_room or step.is_safety_critical) and fresh("hazard_active"):
-            hazard = await self._hazard_event(session, step)
+            hazard = await self._hazard_event(
+                session, step, left_expected_room=bool(left_expected_room)
+            )
             if hazard is not None:
                 events.append(hazard)
 
@@ -268,21 +273,44 @@ class GuidedTaskSafetyWatch:
             return signal
         return None
 
-    async def _hazard_event(self, session: Any, step: RoutineStep) -> dict | None:
+    async def _hazard_event(
+        self,
+        session: Any,
+        step: RoutineStep,
+        *,
+        left_expected_room: bool = False,
+    ) -> dict | None:
         if self._scene_analysis_client is None or self._minio_client is None:
             return None
-        cameras: list[ResolvedCamera] = await select_cameras_tagged(
-            person_id=session.person_id,
-            step=step,
-            zone_service=self._zone_service,
-            person_location=self._person_location_service,
-            bucketizer=self._bucketizer,
-            event_aggregator=self._event_aggregator,
-            camera_topology=self._camera_topology,
-            identity_resolver=self._identity_resolver,
-            camera_source_resolver=self._camera_source_resolver,
-            max_cameras=_HAZARD_MAX_CAMERAS,
-        )
+        cameras: list[ResolvedCamera] = []
+        has_explicit = bool(getattr(step, "camera_ids", None))
+        if not has_explicit and step.zone_id is not None and self._zone_service is not None:
+            has_explicit = bool(self._zone_service.cameras_for_zone(int(step.zone_id)))
+        if left_expected_room and not has_explicit:
+            # She wandered out of the step's room: inspect the expected room she
+            # left (where the stove or appliance is), not the room she walked into.
+            expected_room_id = self._expected_room_id(step)
+            if expected_room_id is not None and self._camera_topology is not None:
+                room_cam_ids = _dedupe(self._camera_topology.cameras_in_room(expected_room_id))
+                if room_cam_ids:
+                    cameras = _log_and_cap_tagged(
+                        "expected_room",
+                        _tag_cameras(room_cam_ids, self._camera_source_resolver),
+                        _HAZARD_MAX_CAMERAS,
+                    )
+        if not cameras and (not left_expected_room or has_explicit):
+            cameras = await select_cameras_tagged(
+                person_id=session.person_id,
+                step=step,
+                zone_service=self._zone_service,
+                person_location=self._person_location_service,
+                bucketizer=self._bucketizer,
+                event_aggregator=self._event_aggregator,
+                camera_topology=self._camera_topology,
+                identity_resolver=self._identity_resolver,
+                camera_source_resolver=self._camera_source_resolver,
+                max_cameras=_HAZARD_MAX_CAMERAS,
+            )
         if not cameras:
             return None
         collected = await collect_recent_frames_multi_source(

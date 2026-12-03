@@ -215,6 +215,7 @@ class RuntimeContext:
             kind="takeover_ended",
             step_ord=session.current_step_ord,
         )
+        entered = step_entered_at or session.started_at
         anchors = [t for t in (step_entered_at, takeover_ended_at) if t is not None]
         return SessionView(
             status=session.status,
@@ -223,7 +224,8 @@ class RuntimeContext:
             num_steps=len(steps),
             started_at=session.started_at,
             last_activity_at=session.last_activity_at,
-            step_entered_at=max(anchors) if anchors else session.started_at,
+            step_entered_at=entered,
+            overrun_anchor_at=max(anchors) if anchors else session.started_at,
         )
 
     def step_view(self, step: RoutineStep) -> StepView:
@@ -397,6 +399,25 @@ class RuntimeContext:
             if member is not None and member.name:
                 return member.name
             return person_id
+        finally:
+            db.close()
+
+    def resolve_person_id(self, person_id_or_name: str) -> str:
+        """Canonicalize a household member id or display name to ``HouseholdMember.id``."""
+        from sqlalchemy import func, select
+
+        candidate = person_id_or_name.strip()
+        if not candidate:
+            return candidate
+        db = self.db_factory()
+        try:
+            member = db.get(HouseholdMember, candidate)
+            if member is not None:
+                return member.id
+            by_name = db.execute(
+                select(HouseholdMember).where(func.lower(HouseholdMember.name) == candidate.lower())
+            ).scalar_one_or_none()
+            return by_name.id if by_name is not None else candidate
         finally:
             db.close()
 

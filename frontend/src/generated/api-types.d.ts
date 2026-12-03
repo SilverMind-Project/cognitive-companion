@@ -8364,6 +8364,11 @@ export interface components {
         };
         /** GuidedCompletionSummaryEnvelope */
         GuidedCompletionSummaryEnvelope: {
+            /**
+             * Assisted Completed
+             * @default 0
+             */
+            assisted_completed: number;
             /** Completed */
             completed: number;
             /** Completion Rate */

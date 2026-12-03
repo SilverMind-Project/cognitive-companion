@@ -27,7 +27,7 @@
         size="x-small"
         variant="tonal"
         class="ml-1 mt-1"
-        :title="'Best-effort suggestion — confirm before saving'"
+        :title="'Best-effort suggestion: confirm before saving'"
         @click="addSuggestion(cam.id)"
       >
         {{ cam.name }}
@@ -38,6 +38,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { api } from "@/services/api.js";
 import { cts } from "@/services/cts.js";
 
 const props = defineProps({
@@ -69,7 +70,27 @@ function addSuggestion(cameraId) {
 async function fetchCameras() {
   loading.value = true;
   try {
-    allCameras.value = await cts.getCameras();
+    const [ctsResult, sensorResult] = await Promise.allSettled([
+      cts.getCameras(),
+      api.getSensors ? api.getSensors({ sensor_type: "camera" }) : Promise.resolve([]),
+    ]);
+    const ctsCams = ctsResult.status === "fulfilled" ? (ctsResult.value ?? []) : [];
+    const rawSensors =
+      sensorResult.status === "fulfilled"
+        ? (sensorResult.value?.items ?? sensorResult.value ?? [])
+        : [];
+    const sensorCams = Array.isArray(rawSensors)
+      ? rawSensors.filter((s) => s.sensor_type === "camera" && s.enabled !== false)
+      : [];
+    const seen = new Set();
+    const merged = [];
+    for (const cam of [...ctsCams, ...sensorCams]) {
+      if (cam?.id && !seen.has(cam.id)) {
+        seen.add(cam.id);
+        merged.push({ id: cam.id, name: cam.name || cam.id });
+      }
+    }
+    allCameras.value = merged;
   } catch {
     allCameras.value = [];
   } finally {

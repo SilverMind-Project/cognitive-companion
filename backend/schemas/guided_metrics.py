@@ -29,6 +29,7 @@ class GuidedCompletionSummaryEnvelope(BaseModel):
     window: GuidedMetricsWindow
     started: int = Field(ge=0)
     completed: int = Field(ge=0)
+    assisted_completed: int = Field(default=0, ge=0)
     completion_rate: float = Field(ge=0.0, le=1.0)
     outcomes: list[GuidedOutcomeCount]
 

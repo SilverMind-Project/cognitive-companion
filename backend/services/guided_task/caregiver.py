@@ -11,6 +11,7 @@ from __future__ import annotations
 from backend.core.exceptions import NotFoundError, ValidationError
 from backend.core.logging import get_logger
 from backend.models.guided_task import GuidedSession, Routine
+from backend.observability.metrics import location_metrics as guided_metrics
 from backend.schemas.guided_task import GuidedSessionOut
 from backend.services.guided_task.agent_voice import GUIDED_TASK_DELIVERY_TYPE
 from backend.services.guided_task.context import RuntimeContext
@@ -142,6 +143,9 @@ class Caregiver:
             actor="caregiver",
             detail={"confirmed": True, "source": "caregiver"},
         )
+        if decision.kind in {"complete", "advance", "skip"}:
+            step_result = "skipped" if decision.kind == "skip" else "completed"
+            guided_metrics.guided_steps_total.labels(result=step_result).inc()
         if decision.kind == "complete":
             await self._runtime.complete(session.id, "escalated_resolved", actor="caregiver")
         elif decision.kind in {"advance", "skip"}:

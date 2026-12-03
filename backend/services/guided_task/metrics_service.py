@@ -78,10 +78,14 @@ class GuidedMetricsService:
 
         outcomes = [GuidedOutcomeCount(outcome=str(row[0]), count=int(row[1])) for row in rows]
         completed = sum(item.count for item in outcomes if item.outcome == "completed")
+        assisted_completed = sum(
+            item.count for item in outcomes if item.outcome == "escalated_resolved"
+        )
         return GuidedCompletionSummaryEnvelope(
             window=window,
             started=started,
             completed=completed,
+            assisted_completed=assisted_completed,
             completion_rate=self._rate(completed, started),
             outcomes=outcomes,
         )

@@ -104,7 +104,14 @@
         />
 
         <!-- Completion gate -->
-        <CompletionGateEditor v-model="localStep.completion_gate" :room-id="roomId" class="mt-2" />
+        <CompletionGateEditor
+          v-model="localStep.completion_gate"
+          :room-id="roomId"
+          :person-id="personId"
+          :camera-ids="localStep.camera_ids ?? []"
+          :zone-id="localStep.zone_id ?? null"
+          class="mt-2"
+        />
 
         <!-- Zone + Camera pickers -->
         <v-row class="mt-0">
@@ -193,6 +200,7 @@ const props = defineProps({
   isLast: { type: Boolean, default: false },
   isDragging: { type: Boolean, default: false },
   roomId: { type: Number, default: null },
+  personId: { type: String, default: null },
   inheritedTimeout: { type: Number, default: null },
   inheritedMaxAttempts: { type: Number, default: null },
 });
@@ -235,6 +243,10 @@ function saveEdit() {
   const gate = localStep.value.completion_gate;
   if (gate?.kinds?.includes("activity_signal") && !gate.activity?.activity_type) {
     notify.error("Choose the activity for the activity completion check.");
+    return;
+  }
+  if (gate?.kinds?.includes("vision_confirm") && !gate.vision?.gate_graph_rule_id) {
+    notify.error("Choose a vision gate preset or existing gate graph for the vision check.");
     return;
   }
 

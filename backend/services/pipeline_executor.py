@@ -413,6 +413,8 @@ class PipelineExecutor:
                     step_id=current_step.id,
                 )
                 return execution
+        elif current_step and current_step.step_type == "guided_task_start":
+            self._merge_guided_task_result(execution, current_step, db)
 
         if current_step is not None:
             all_step_ids = {s.id for s in steps}
@@ -517,6 +519,57 @@ class PipelineExecutor:
         flag_modified(execution, "pipeline_data_json")
         db.commit()
         return True
+
+    def _merge_guided_task_result(
+        self,
+        execution: WorkflowExecution,
+        step: PipelineStep,
+        db: Session,
+    ) -> None:
+        """Refresh the ``guided_task_start`` step outputs from the finished ``GuidedSession``.
+
+        Without this merge, downstream steps see the pre-park ``status`` (``summoning``
+        or ``active``) and have no ``outcome`` to branch on after the routine ends.
+        """
+        from backend.models.guided_task import GuidedSession
+        from backend.services.pipeline_data_manager import apply_step_result
+
+        pipeline_data = execution.pipeline_data_json
+        if pipeline_data is None:
+            execution.pipeline_data_json = {}
+            pipeline_data = execution.pipeline_data_json
+
+        label = step.label or step.step_type
+        prior_outputs = dict((pipeline_data.get("steps") or {}).get(label, {}).get("outputs") or {})
+        session_id = prior_outputs.get("guided_session_id")
+        guided_session: GuidedSession | None = None
+        if isinstance(session_id, int):
+            guided_session = db.get(GuidedSession, session_id)
+        if guided_session is None:
+            guided_session = (
+                db.query(GuidedSession)
+                .filter(GuidedSession.execution_id == execution.id)
+                .order_by(GuidedSession.id.desc())
+                .first()
+            )
+        if guided_session is None:
+            return
+
+        updated_outputs = {
+            **prior_outputs,
+            "guided_session_id": guided_session.id,
+            "routine_id": guided_session.routine_id,
+            "status": guided_session.status,
+            "outcome": guided_session.outcome,
+            "completed_at": (
+                guided_session.completed_at.isoformat()
+                if guided_session.completed_at is not None
+                else None
+            ),
+        }
+        apply_step_result(pipeline_data, step.id, step.step_type, label, updated_outputs)
+        flag_modified(execution, "pipeline_data_json")
+        db.commit()
 
     # -- step execution -------------------------------------------------------
 

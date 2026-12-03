@@ -69,6 +69,8 @@ class GuidedTaskStartStep(StepHandler):
                     "routine_id": {"type": "integer"},
                     "guided_session_id": {"type": "integer"},
                     "status": {"type": "string"},
+                    "outcome": {"type": ["string", "null"]},
+                    "completed_at": {"type": ["string", "null"]},
                     "skipped": {"type": "boolean"},
                     "reason": {"type": "string"},
                     "prior_session_id": {"type": "integer"},
@@ -149,12 +151,12 @@ class GuidedTaskStartStep(StepHandler):
             for routine_step in routine_steps:
                 step_policy = resolve_policy(routine, routine_step, settings)
                 routine_budget_s += step_policy.step_timeout_s * step_policy.max_step_attempts
+            resume_grace_s = resolve_policy(routine, None, settings).resume_grace_s
             person_id = routine.person_id
         finally:
             db.close()
 
         summon_budget_s = summon_timeout_s if require_presence else 0
-        resume_grace_s = settings.as_int("guided_task.resume_grace_s")
         max_pipeline_park_s = settings.as_int("guided_task.max_pipeline_park_s")
         park_s = min(
             summon_budget_s + routine_budget_s + resume_grace_s,

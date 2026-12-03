@@ -37,16 +37,19 @@
 
     <template v-else-if="state.dashboard">
       <v-row class="mb-4">
-        <v-col cols="12" sm="6" lg="3">
-          <CcMetricTile label="Completion rate" :value="completionRate" status="ok" />
+        <v-col cols="12" sm="6" lg="4">
+          <CcMetricTile label="Autonomous completion" :value="completionRate" status="ok" />
         </v-col>
-        <v-col cols="12" sm="6" lg="3">
+        <v-col cols="12" sm="6" lg="2">
+          <CcMetricTile label="Assisted completions" :value="assistedCompletions" status="info" />
+        </v-col>
+        <v-col cols="12" sm="6" lg="2">
           <CcMetricTile label="Avg duration" :value="averageDuration" status="info" />
         </v-col>
-        <v-col cols="12" sm="6" lg="3">
+        <v-col cols="12" sm="6" lg="2">
           <CcMetricTile label="Abandonment" :value="abandonmentRate" status="warning" />
         </v-col>
-        <v-col cols="12" sm="6" lg="3">
+        <v-col cols="12" sm="6" lg="2">
           <CcMetricTile label="Escalations" :value="state.dashboard.escalation_breakdown.total" />
         </v-col>
       </v-row>
@@ -175,6 +178,9 @@ const { state, actions } = useGuidedMetrics();
 const id = computed(() => props.id);
 const completionRate = computed(() =>
   formatPercent(state.dashboard?.completion.completion_rate ?? 0),
+);
+const assistedCompletions = computed(() =>
+  String(state.dashboard?.completion?.assisted_completed ?? 0),
 );
 const abandonmentRate = computed(() =>
   formatPercent(state.dashboard?.abandonment.abandonment_rate ?? 0),

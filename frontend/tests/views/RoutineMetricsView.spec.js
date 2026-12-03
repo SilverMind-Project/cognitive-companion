@@ -14,7 +14,7 @@ const metricsState = reactive({
 
 const fetchDashboardMock = vi.fn(async (_id) => {
   metricsState.dashboard = {
-    completion: { completion_rate: 0.85 },
+    completion: { completion_rate: 0.85, assisted_completed: 2 },
     attempts_per_step: { items: [{ step_ord: 0, average_attempts: 1.2 }] },
     time_to_complete: { items: [{ routine_id: 123, average_seconds: 600 }] },
     abandonment: { abandonment_rate: 0.1 },
@@ -113,15 +113,16 @@ describe("RoutineMetricsView.vue", () => {
     // Verify Metric Tiles
     const tiles = wrapper.findAll(".cc-metric-tile");
 
-    // We expect 8 tiles now (4 original + 4 watch-related)
-    expect(tiles).toHaveLength(8);
+    // We expect 9 tiles now (5 completion/escalation + 4 watch-related)
+    expect(tiles).toHaveLength(9);
 
     const tileMap = {};
     tiles.forEach((tile) => {
       tileMap[tile.attributes("data-label")] = tile.attributes("data-value");
     });
 
-    expect(tileMap["Completion rate"]).toBe("85%");
+    expect(tileMap["Autonomous completion"]).toBe("85%");
+    expect(tileMap["Assisted completions"]).toBe("2");
     expect(tileMap["Abandonment"]).toBe("10%");
     expect(tileMap["Watch runs"]).toBe("15");
     expect(tileMap["Watch auto-advances"]).toBe("3");

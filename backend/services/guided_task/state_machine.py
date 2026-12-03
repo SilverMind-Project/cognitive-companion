@@ -78,7 +78,8 @@ class GuidedTaskStateMachine:
                 progress_seen_at is not None
                 and (now - progress_seen_at).total_seconds() < policy.step_timeout_s
             ):
-                on_step_s = (now - session.step_entered_at).total_seconds()
+                overrun_anchor = session.overrun_anchor_at or session.step_entered_at
+                on_step_s = (now - overrun_anchor).total_seconds()
                 if on_step_s < policy.step_timeout_s * policy.max_step_attempts:
                     return Decision.hold(session, "noop", "nag_suppressed")
                 return Decision(

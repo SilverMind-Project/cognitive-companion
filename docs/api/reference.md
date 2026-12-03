@@ -216,6 +216,37 @@ Resident content for a surface goes only to that surface while it is connected, 
 
 `POST /companion-surfaces/{id}/test` (token `companion_surfaces.test:execute`; body `{"microphone": false}` optional) makes one registered screen identify itself: it wakes, chimes, and holds a 30-second lease of its own (`lease_owner` `surface_test:<id>`), listening too when `microphone` is true. It returns `{surface_id, reached, microphone, lease_seconds}`; `reached: 0` means no screen is connected as that surface, and the command never falls back to another screen. Unknown: 404; disabled: 409. MCP twin: `run_companion_surface_test`. The kiosk settings dialog's "Test this screen" button calls it.
 
+## Guided routines, sessions, metrics, and gate graphs
+
+Guided routines walk a resident through a linear step sequence (`Routine` and `RoutineStep`) while optionally calling non-durable vision gate subgraphs (`Rule` with `trigger_types == []`).
+
+| Method | Path | Permission | Description |
+| --- | --- | --- | --- |
+| `GET` | `/routines` | `routines:read` | Paginated routine list (`person_id`, `limit`, `offset`) returning `{items, total}`; MCP twin: `list_routines` |
+| `GET` | `/routines/language-options` | `routines:read` | Configured language codes and display names for Routine Builder |
+| `GET` | `/routines/activity-type-options` | `routines:read` | `ActivityTypeEnum` values for routine activity ledger recording and `activity_signal` gates |
+| `GET` | `/routines/{routine_id}` | `routines:read` | Routine detail with ordered steps; MCP twin: `get_routine` |
+| `POST` | `/routines` | `routines:write` | Create a routine |
+| `PATCH` | `/routines/{routine_id}` | `routines:write` | Update routine settings and policy overrides |
+| `DELETE` | `/routines/{routine_id}` | `routines:write` | Delete a routine (204; returns 409 if any `GuidedSession` history exists) |
+| `PUT` | `/routines/{routine_id}/steps` | `routines:write` | Atomically replace the ordered step list (`0..N-1`), normalizing `completion_gate` and `skip_condition` (returns 409 while a session of this routine is live) |
+| `POST` | `/routines/{routine_id}/test-run` | `routines:write` | Immediately start a manual guided session for the routine (optional `surface_id`; 409 if the resident already has a live session) |
+| `GET` | `/guided-sessions` | `guided_sessions:read` | Paginated session list (`person_id`, `status`, `limit`, `offset`) returning `{items, total}`; MCP twin: `list_guided_sessions` |
+| `GET` | `/guided-sessions/resident-state` | `guided_sessions.resident_state:read` | Resident-safe hydration envelope (`{session}`) for `GuidedTaskWidget.vue` (`person_id`, `surface_id`); never exposes diagnostic failure reasons or transcripts |
+| `GET` | `/guided-sessions/{session_id}/detail` | `guided_sessions:read` | Caregiver console detail: session, routine, steps, event timeline, and linked conversation transcript; MCP twin: `get_guided_session_detail` |
+| `POST` | `/guided-sessions/{session_id}/takeover` | `guided_sessions:takeover` | Transition a live session (`active`, `waiting`, `escalated`) into `caregiver_takeover` |
+| `POST` | `/guided-sessions/{session_id}/say` | `guided_sessions:takeover` | Relay a caregiver message through the resident's companion voice (`actor="caregiver"`) |
+| `POST` | `/guided-sessions/{session_id}/advance` | `guided_sessions:takeover` | Advance (or complete on final step) during `escalated` or `caregiver_takeover` |
+| `POST` | `/guided-sessions/{session_id}/complete` | `guided_sessions:takeover` | Complete the session from `escalated` or `caregiver_takeover` (`outcome="escalated_resolved"`) |
+| `POST` | `/guided-sessions/{session_id}/release` | `guided_sessions:takeover` | Return a `caregiver_takeover` session to autonomous `active` mode |
+| `GET` | `/guided-metrics/{metric}` | `guided_metrics:read` | Metrics (`completion` including autonomous `completed` and `assisted_completed`, `attempts-per-step`, `time-to-complete`, `abandonment`, `escalation-breakdown`, `vision-agreement`, `time-of-day`, `dashboard`, `watch-summary`, `gate-cost-summary`) filtered by `person_id`, optional `routine_id`, `since`, `until`; shares `GuidedMetricsService` with MCP tools |
+| `GET` | `/gate-presets` | `gate_graphs:read` | List seeded vision gate graph presets (`generic_vlm_confirm`, `kettle_on_hob`, `person_at_sink`) |
+| `GET` | `/gate-graphs` | `gate_graphs:read` | List callable gate-graph rules (`trigger_types == []`) via `rule_service.list_rules(callable_only=True)` |
+| `POST` | `/gate-graphs` | `gate_graphs:write` | Create an empty callable gate graph or clone one from `from_preset` |
+| `GET` | `/gate-graphs/{rule_id}` | `gate_graphs:read` | Read callable gate-graph rule, steps, and edges |
+| `POST` | `/gate-graphs/{rule_id}/validate` | `gate_graphs:write` | Full gate validation (`gate_safe` steps, single reachable `gate_verdict`, and template linting) |
+| `POST` | `/gate-graphs/{rule_id}/test-run` | `gate_graphs:write` | Fail-closed live preview returning `{complete, confidence, reason, node_results, cost, profile}` (accepts `person_id`, `camera_ids`, `zone_id`, `room_name`, `sensor_id`, `profile`) |
+
 ## Media observability
 
 Both endpoints require the admin permission.

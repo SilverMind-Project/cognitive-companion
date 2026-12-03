@@ -72,6 +72,18 @@
         placeholder="Choose a starting point"
         @update:model-value="onSelectPreset"
       />
+      <v-select
+        v-if="existingGateItems.length > 0"
+        :model-value="gate.vision?.gate_graph_rule_id ?? null"
+        :items="existingGateItems"
+        label="Or attach existing gate graph"
+        density="compact"
+        hide-details
+        clearable
+        class="mb-2"
+        placeholder="Reuse an existing gate graph"
+        @update:model-value="onSelectExistingGate"
+      />
       <div v-if="presetSummary" class="text-caption text-medium-emphasis mb-2">
         {{ presetSummary }}
       </div>
@@ -129,6 +141,18 @@
                   :placeholder="String(DEFAULTS.confirm.max_frames)"
                   persistent-placeholder
                   @update:model-value="updateProfile('confirm', 'max_frames', toNum($event))"
+                />
+              </v-col>
+              <v-col cols="6">
+                <v-text-field
+                  :model-value="gate.vision?.confirm?.max_cameras ?? null"
+                  label="Max cameras"
+                  type="number"
+                  density="compact"
+                  hide-details
+                  :placeholder="String(DEFAULTS.confirm.max_cameras)"
+                  persistent-placeholder
+                  @update:model-value="updateProfile('confirm', 'max_cameras', toNum($event))"
                 />
               </v-col>
               <v-col cols="6">
@@ -240,6 +264,31 @@
               </v-col>
               <v-col cols="6">
                 <v-text-field
+                  :model-value="gate.vision?.watch?.max_cameras ?? null"
+                  label="Watch max cameras"
+                  type="number"
+                  density="compact"
+                  hide-details
+                  :placeholder="String(DEFAULTS.watch.max_cameras)"
+                  persistent-placeholder
+                  @update:model-value="updateProfile('watch', 'max_cameras', toNum($event))"
+                />
+              </v-col>
+              <v-col cols="6">
+                <v-text-field
+                  :model-value="gate.vision?.watch?.min_confidence ?? null"
+                  label="Watch min confidence (0-1)"
+                  type="number"
+                  step="0.05"
+                  density="compact"
+                  hide-details
+                  :placeholder="String(DEFAULTS.watch.min_confidence)"
+                  persistent-placeholder
+                  @update:model-value="updateProfile('watch', 'min_confidence', toNum($event))"
+                />
+              </v-col>
+              <v-col cols="6">
+                <v-text-field
                   :model-value="gate.vision?.watch?.auto_advance_k ?? null"
                   label="Auto-advance after K"
                   type="number"
@@ -268,7 +317,14 @@
         </v-expansion-panel>
       </v-expansion-panels>
 
-      <GateEditorDialog v-model="showGateEditor" :gate="gate" @save="onSaveGate" />
+      <GateEditorDialog
+        v-model="showGateEditor"
+        :gate="gate"
+        :person-id="personId"
+        :camera-ids="cameraIds"
+        :zone-id="zoneId"
+        @save="onSaveGate"
+      />
     </template>
 
     <!-- Zone presence config -->
@@ -307,6 +363,9 @@ const props = defineProps({
     default: () => ({ kinds: ["response"] }),
   },
   roomId: { type: Number, default: null },
+  personId: { type: String, default: null },
+  cameraIds: { type: Array, default: () => [] },
+  zoneId: { type: Number, default: null },
 });
 
 const emit = defineEmits(["update:modelValue"]);
@@ -318,15 +377,24 @@ const DEFAULTS = {
   confirm: {
     window_s: 20,
     max_frames: 9,
+    max_cameras: 3,
     min_confidence: 0.7,
     min_interval_s: 15,
     max_disagreements: 2,
   },
-  watch: { tick_s: 20, window_s: 4, max_frames: 3, auto_advance_k: 3 },
+  watch: {
+    tick_s: 20,
+    window_s: 4,
+    max_frames: 3,
+    max_cameras: 3,
+    min_confidence: 0.7,
+    auto_advance_k: 3,
+  },
 };
 
 const showGateEditor = ref(false);
 const presets = ref([]);
+const existingGates = ref([]);
 const presetsLoading = ref(false);
 const creatingGate = ref(false);
 
@@ -347,6 +415,9 @@ const onMaxItems = [
 ];
 
 const presetItems = computed(() => presets.value.map((p) => ({ title: p.name, value: p.key })));
+const existingGateItems = computed(() =>
+  existingGates.value.map((g) => ({ title: `${g.name} (#${g.id})`, value: g.id })),
+);
 
 const presetSummary = computed(() => {
   const key = gate.value.vision?.preset_key;
@@ -357,9 +428,15 @@ const presetSummary = computed(() => {
 onMounted(async () => {
   presetsLoading.value = true;
   try {
-    presets.value = await api.getGatePresets();
+    const [presetRes, gatesRes] = await Promise.allSettled([
+      api.getGatePresets(),
+      api.getGateGraphs ? api.getGateGraphs() : Promise.resolve({ items: [] }),
+    ]);
+    presets.value = presetRes.status === "fulfilled" ? (presetRes.value ?? []) : [];
+    existingGates.value = gatesRes.status === "fulfilled" ? (gatesRes.value?.items ?? []) : [];
   } catch {
     presets.value = [];
+    existingGates.value = [];
   } finally {
     presetsLoading.value = false;
   }
@@ -394,15 +471,18 @@ function toNum(value) {
 
 async function onSelectPreset(key) {
   if (!key) return;
-  // TODO(VG08): re-selecting a preset creates a new callable rule and orphans
-  // the previous gate_graph_rule_id. Acceptable for v1; the gate-graph manager
-  // (Part D, deferred) would offer reuse/cleanup of shared gate graphs.
   creatingGate.value = true;
   try {
     const rule = await api.createGateGraph({
       name: `Vision Gate ${Date.now()}`,
       from_preset: key,
     });
+    if (rule?.id && !existingGates.value.some((g) => g.id === rule.id)) {
+      existingGates.value = [
+        { id: rule.id, name: rule.name ?? `Vision Gate #${rule.id}` },
+        ...existingGates.value,
+      ];
+    }
     const vision = { ...(gate.value.vision ?? {}), gate_graph_rule_id: rule.id, preset_key: key };
     emit("update:modelValue", { ...gate.value, vision });
   } catch (error) {
@@ -410,6 +490,13 @@ async function onSelectPreset(key) {
   } finally {
     creatingGate.value = false;
   }
+}
+
+function onSelectExistingGate(ruleId) {
+  const nextId = ruleId === "" || ruleId === null || ruleId === undefined ? null : Number(ruleId);
+  const vision = { ...(gate.value.vision ?? {}), gate_graph_rule_id: nextId };
+  if (!nextId) delete vision.preset_key;
+  emit("update:modelValue", { ...gate.value, vision });
 }
 
 function onSaveGate(newGate) {

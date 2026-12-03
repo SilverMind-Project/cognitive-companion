@@ -244,4 +244,6 @@ def test_auth_yaml_covers_gate_graph_routes() -> None:
     data = yaml.safe_load(Path("config/auth.yaml").read_text())
     roles = data["roles"]
     assert "gate_graphs:read" in roles["caregiver"]
+    assert "gate_graphs:write" in roles["caregiver"]
+    assert "gate_graphs:write" in roles["caregiver_admin"]
     assert "gate_graphs:write" in roles["admin"]

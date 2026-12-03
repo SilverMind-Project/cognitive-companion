@@ -61,8 +61,8 @@ class Presentation:
                 is_safety_critical=step.is_safety_critical,
             )
         events = [
-            GuidedSessionEventOut.model_validate(event, from_attributes=True)
-            for event in ctx.store.list_events(session_id=session.id, limit=20)
+            GuidedSessionEventOut.model_validate(e, from_attributes=True)
+            for e in ctx.store.list_events(session_id=session.id, limit=20)
         ]
         recent_transcript: list[GuidedSessionTurnOut] = []
         conversation_manager = ctx.conversation_manager
@@ -201,15 +201,12 @@ class Presentation:
         await surface_lease.release(self._ctx, session_id)
 
     async def step_descriptor(
-        self,
-        session: GuidedSession,
-        routine: Routine,
-        steps: list[RoutineStep],
-        step: RoutineStep,
+        self, session: GuidedSession, routine: Routine, steps: list[RoutineStep], step: RoutineStep
     ) -> dict:
         return {
             "step_ord": step.ord,
             "total": len(steps),
+            "person_id": session.person_id,
             "prompt_text": await self._render_step_prompt(session, routine, step),
             "is_retry": session.attempts > 0,
         }

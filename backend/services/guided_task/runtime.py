@@ -15,7 +15,7 @@ from backend.core.logging import get_logger
 from backend.models.guided_task import GuidedSession, Routine, RoutineStep
 from backend.observability.metrics import location_metrics as guided_metrics
 from backend.services.guided_task.completion.activity import build_skip_evaluator
-from backend.services.guided_task.completion.disagreement import resolve_vision_disagreement
+from backend.services.guided_task.completion.disagreement import resolve_completion_hold
 from backend.services.guided_task.completion.response import build_evaluators, evaluate_completion
 from backend.services.guided_task.context import RuntimeContext
 from backend.services.guided_task.domain import Decision
@@ -103,46 +103,35 @@ class Runtime:
         )
         result = evaluation.result
         if not result.complete:
-            # Check if resident asserted done and vision disagreed
-            vision_detail = next(
-                (d for d in evaluation.details if d["kind"] == "vision_confirm"), None
+            outcome = await resolve_completion_hold(
+                ctx=ctx,
+                session=session,
+                routine=routine,
+                step=step,
+                steps=steps,
+                mode=mode,
+                evaluation_details=evaluation.details,
+                evidence=evidence,
+                result_reason=result.reason,
+                now=now,
             )
-            if (
-                evidence.get("confirmed") is True
-                and vision_detail is not None
-                and vision_detail.get("complete") is False
-            ):
-                outcome = await resolve_vision_disagreement(
-                    ctx=ctx,
+            if outcome.apply:
+                await self.apply_decision(
                     session=session,
                     routine=routine,
-                    step=step,
                     steps=steps,
-                    vision_detail=vision_detail,
-                    evidence=evidence,
-                    result_reason=result.reason,
+                    decision=outcome.decision,
                     now=now,
+                    event_kind=outcome.event_kind,
+                    actor="resident",
+                    detail=outcome.detail,
+                    speak_on_advance=speak_on_advance,
                 )
-                if outcome.apply:
-                    await self.apply_decision(
-                        session=session,
-                        routine=routine,
-                        steps=steps,
-                        decision=outcome.decision,
-                        now=now,
-                        event_kind=outcome.event_kind,
-                        actor="resident",
-                        detail=outcome.detail,
-                        speak_on_advance=speak_on_advance,
-                    )
-                if outcome.advance:
-                    return await self._presentation.advance_descriptor(
-                        session.id, routine, steps, outcome.decision
-                    )
-                return self._presentation.decision_descriptor(outcome.decision)
-
-            decision = Decision.hold(session, "wait", result.reason)
-            return self._presentation.decision_descriptor(decision)
+            if outcome.advance:
+                return await self._presentation.advance_descriptor(
+                    session.id, routine, steps, outcome.decision
+                )
+            return self._presentation.decision_descriptor(outcome.decision)
 
         decision = GuidedTaskStateMachine.decide(
             ctx.session_view(session, steps),

@@ -27,6 +27,34 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
   let reconnectTimer = null;
   let closed = false;
 
+  function syncEscalationBanner(session, events) {
+    if (session?.status !== "escalated") {
+      state.escalationBanner = null;
+      return;
+    }
+    const latestEscalation = [...(events ?? [])]
+      .reverse()
+      .find((ev) => ["escalation", "help_requested", "safety_event"].includes(ev.kind));
+    if (latestEscalation) {
+      state.escalationBanner = {
+        reason:
+          latestEscalation.detail?.reason ||
+          latestEscalation.detail?.condition ||
+          latestEscalation.kind,
+        emergency: Boolean(latestEscalation.detail?.emergency),
+        urgent: Boolean(latestEscalation.detail?.urgent),
+        at: latestEscalation.at,
+      };
+    } else if (!state.escalationBanner) {
+      state.escalationBanner = {
+        reason: "escalated",
+        emergency: false,
+        urgent: false,
+        at: session.last_activity_at,
+      };
+    }
+  }
+
   async function load() {
     state.loading = true;
     state.error = null;
@@ -36,6 +64,7 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
       state.currentStep = data.current_step;
       state.events = data.recent_events ?? [];
       state.transcript = data.recent_transcript ?? [];
+      syncEscalationBanner(state.session, state.events);
     } catch (err) {
       state.error = err.message || "Failed to load session";
       notify.error(state.error);
@@ -51,6 +80,7 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
       state.currentStep = data.current_step;
       state.events = data.recent_events ?? [];
       state.transcript = data.recent_transcript ?? [];
+      syncEscalationBanner(state.session, state.events);
     } catch {
       // non-fatal refresh failure
     }
@@ -64,6 +94,9 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
           status: data.status,
           current_step_ord: data.current_step_ord,
         };
+      }
+      if (data.status !== "escalated") {
+        state.escalationBanner = null;
       }
       state.events = [
         ...state.events,
@@ -81,7 +114,8 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
     if (data.type === "guided_escalation" && data.session_id === Number(sessionId)) {
       state.escalationBanner = {
         reason: data.reason,
-        emergency: data.emergency,
+        emergency: Boolean(data.emergency),
+        urgent: Boolean(data.urgent),
         at: data.at,
       };
     }
@@ -118,6 +152,7 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
       const updated = await api.beginGuidedSessionTakeover(sessionId);
       state.session = updated;
       state.escalationBanner = null;
+      await refreshSession();
       notify.success("Takeover active.");
     } catch (err) {
       notify.error("Takeover failed: " + (err.message || err));
@@ -131,6 +166,7 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
     state.saving = true;
     try {
       await api.sayGuidedSession(sessionId, text);
+      await refreshSession();
     } catch (err) {
       notify.error("Failed to send: " + (err.message || err));
     } finally {
@@ -155,6 +191,8 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
     try {
       const updated = await api.completeGuidedSession(sessionId);
       state.session = updated;
+      state.currentStep = null;
+      await refreshSession();
       notify.success("Session completed.");
     } catch (err) {
       notify.error("Complete failed: " + (err.message || err));
@@ -168,6 +206,7 @@ export function useGuidedSessionConsole(sessionId, { notify } = {}) {
     try {
       const updated = await api.releaseGuidedSession(sessionId);
       state.session = updated;
+      await refreshSession();
       notify.success("Takeover released.");
     } catch (err) {
       notify.error("Release failed: " + (err.message || err));

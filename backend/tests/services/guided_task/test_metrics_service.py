@@ -95,13 +95,22 @@ def test_completion_rate(db_session, db_factory) -> None:
         status="abandoned",
         outcome="abandoned",
     )
+    _session(
+        db_session,
+        routine_id,
+        started_at=_NOW - timedelta(hours=1),
+        completed_at=_NOW - timedelta(minutes=30),
+        status="completed",
+        outcome="escalated_resolved",
+    )
     db_session.commit()
 
     result = _svc(db_factory).completion_summary(person_id="resident-1", routine_id=routine_id)
 
-    assert result.started == 2
+    assert result.started == 3
     assert result.completed == 1
-    assert result.completion_rate == 0.5
+    assert result.assisted_completed == 1
+    assert result.completion_rate == 0.3333
 
 
 def test_attempts_per_step_identifies_stall_step(db_session, db_factory) -> None:

@@ -71,7 +71,7 @@ IdentityResolver = Callable[[str], Iterable[str] | Awaitable[Iterable[str]]]
 
 
 class SensorRoomCameraTopology:
-    """Room-to-camera lookup backed by enabled ``Sensor`` rows."""
+    """Room-to-camera lookup backed by enabled ``CtsCamera`` and ``Sensor`` rows."""
 
     def __init__(self, db_factory: Callable[[], Any]) -> None:
         self._db_factory = db_factory
@@ -79,8 +79,17 @@ class SensorRoomCameraTopology:
     def cameras_in_room(self, room_id: int) -> list[str]:
         db = self._db_factory()
         try:
-            rows = (
-                db.query(Sensor)
+            cts_rows = (
+                db.query(CtsCamera.id)
+                .filter(
+                    CtsCamera.room_id == room_id,
+                    CtsCamera.enabled.is_(True),
+                )
+                .order_by(CtsCamera.id)
+                .all()
+            )
+            sensor_rows = (
+                db.query(Sensor.id)
                 .filter(
                     Sensor.room_id == room_id,
                     Sensor.sensor_type == "camera",
@@ -89,7 +98,7 @@ class SensorRoomCameraTopology:
                 .order_by(Sensor.id)
                 .all()
             )
-            return [str(row.id) for row in rows]
+            return _dedupe([*(r[0] for r in cts_rows), *(r[0] for r in sensor_rows)])
         finally:
             db.close()
 

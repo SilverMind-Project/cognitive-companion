@@ -82,6 +82,7 @@ class SessionView:
     started_at: datetime
     last_activity_at: datetime
     step_entered_at: datetime
+    overrun_anchor_at: datetime | None = None
 
 
 @dataclass(frozen=True)

@@ -175,8 +175,9 @@ class VisionEvaluator:
 
         # 4. Cool-off (D28)
         cache_key = (str(session.id), int(step.ord), "confirm")
+        runner_now = getattr(self._gate_runner, "now", None)
         now_utc = evidence.get("now") or (
-            self._gate_runner._time_fn() if self._gate_runner else datetime.now(UTC)
+            runner_now() if callable(runner_now) else datetime.now(UTC)
         )
 
         if self._gate_runner is not None:

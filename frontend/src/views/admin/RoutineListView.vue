@@ -137,10 +137,10 @@ const { notify } = useNotify();
 const { confirmDialog, confirmText, require: confirmRequire, onConfirm, onCancel } = useConfirm();
 
 const headers = [
-  { title: "Name", key: "name" },
-  { title: "Member", key: "person_id" },
-  { title: "Steps", key: "step_count", width: 100 },
-  { title: "Status", key: "is_enabled", width: 110 },
+  { title: "Name", key: "name", sortable: false },
+  { title: "Member", key: "person_id", sortable: false },
+  { title: "Steps", key: "step_count", width: 100, sortable: false },
+  { title: "Status", key: "is_enabled", width: 110, sortable: false },
   { title: "", key: "actions", width: 100, sortable: false },
 ];
 

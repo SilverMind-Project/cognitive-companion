@@ -224,6 +224,11 @@ def cts_disabled_config_dir(tmp_path: Path) -> Path:
         "config/settings.yaml's cts.enabled marker text changed; update this test's substitution"
     )
     patched = real_settings_yaml.replace(marker, "cts:\n  enabled: false", 1)
+    patched = patched.replace(
+        '  config_bucket: "cognitive-companion"\n  secure: true',
+        '  config_bucket: "cognitive-companion"\n  secure: false',
+        1,
+    )
 
     tmp_path.joinpath("settings.yaml").write_text(patched, encoding="utf-8")
     for filename in ("auth.yaml", "notifications.yaml"):

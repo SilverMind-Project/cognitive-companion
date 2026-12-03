@@ -8,6 +8,7 @@ by the façade.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -16,10 +17,7 @@ from backend.core.logging import get_logger
 from backend.core.template import render_template
 from backend.models.guided_task import GuidedSession, Routine, RoutineStep
 from backend.services.guided_task.context import RuntimeContext
-from backend.services.guided_task.domain import (
-    CompletionGateConfig,
-    VisionGateConfig,
-)
+from backend.services.guided_task.domain import CompletionGateConfig, VisionGateConfig
 from backend.services.guided_task.policy import resolve_policy, resolve_vision_override
 from backend.services.guided_task.presentation import Presentation
 from backend.services.guided_task.runtime import Runtime
@@ -84,8 +82,14 @@ class Watch:
             return
         policy = resolve_policy(routine, step, ctx.settings)
         if session.status == "summoning":
-            if (tick_at - session.last_activity_at).total_seconds() > policy.resume_grace_s:
-                await self._abandon_idle_summon(session, routine, steps, step, policy, tick_at)
+            summon_budget_s = max(
+                policy.resume_grace_s, ctx.store.summon_timeout_for(session.id) or 0
+            )
+            if (tick_at - session.last_activity_at).total_seconds() > summon_budget_s:
+                summon_policy = replace(policy, resume_grace_s=summon_budget_s)
+                await self._abandon_idle_summon(
+                    session, routine, steps, step, summon_policy, tick_at
+                )
             return
         if session.status not in ("active", "waiting"):
             return
@@ -359,8 +363,7 @@ class Watch:
 
             with contextlib.suppress(Exception):
                 location = await ctx.person_location_service.where_is(session.person_id)
-                if location is not None:
-                    room_name = getattr(location, "room_name", None)
+                room_name = getattr(location, "room_name", None) if location is not None else None
 
         context = GateRunContext(
             person_id=session.person_id,
@@ -450,15 +453,11 @@ class Watch:
                 db.close()
 
             if len(watch_events) >= auto_advance_k:
-                all_complete = True
-                for we in watch_events:
-                    we_detail = we.detail or {}
-                    we_comp = we_detail.get("complete")
-                    we_conf = we_detail.get("confidence", 0.0)
-                    if not we_comp or we_conf < min_confidence:
-                        all_complete = False
-                        break
-
+                all_complete = all(
+                    bool((we.detail or {}).get("complete"))
+                    and float((we.detail or {}).get("confidence", 0.0)) >= min_confidence
+                    for we in watch_events
+                )
                 if all_complete:
                     async with ctx.session_lock(session.id):
                         fresh = self._stale(session)

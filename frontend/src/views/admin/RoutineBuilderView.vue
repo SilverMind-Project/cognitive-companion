@@ -165,7 +165,7 @@
                         placeholder="3"
                       />
                     </v-col>
-                    <v-col cols="6">
+                    <v-col cols="12">
                       <v-text-field
                         v-model.number="routineEdit.resume_grace_s_override"
                         label="Resume grace (s)"
@@ -173,17 +173,6 @@
                         density="compact"
                         hide-details
                         placeholder="600"
-                      />
-                    </v-col>
-                    <v-col cols="6">
-                      <v-select
-                        v-model="routineEdit.rephrase_via_override"
-                        :items="['agent', 'llm']"
-                        label="Rephrase via"
-                        density="compact"
-                        hide-details
-                        clearable
-                        placeholder="agent"
                       />
                     </v-col>
                   </v-row>
@@ -221,6 +210,7 @@
             :is-first="idx === 0"
             :is-last="idx === state.steps.length - 1"
             :room-id="routineRoomId"
+            :person-id="state.routine?.person_id ?? null"
             :inherited-timeout="state.routine?.step_timeout_s_override ?? null"
             :inherited-max-attempts="state.routine?.max_step_attempts_override ?? null"
             @update="actions.updateStep(idx, $event)"

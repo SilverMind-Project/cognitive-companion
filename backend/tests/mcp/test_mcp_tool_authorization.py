@@ -124,6 +124,14 @@ _READ_TOOL_ROUTER_TWINS: dict[str, tuple[str, str, str]] = {
         "/api/v1/guided-metrics/gate-cost-summary",
         "guided_metrics:read",
     ),
+    "list_routines": ("GET", "/api/v1/routines", "routines:read"),
+    "get_routine": ("GET", "/api/v1/routines/{routine_id}", "routines:read"),
+    "list_guided_sessions": ("GET", "/api/v1/guided-sessions", "guided_sessions:read"),
+    "get_guided_session_detail": (
+        "GET",
+        "/api/v1/guided-sessions/{session_id}/detail",
+        "guided_sessions:read",
+    ),
     "get_active_guided_step": ("GET", "/api/v1/guided-sessions", "guided_sessions:read"),
     "query_knowledge_base": ("GET", "/api/v1/knowledge/documents", "knowledge.documents:read"),
     "list_senior_knowledge_queries": (

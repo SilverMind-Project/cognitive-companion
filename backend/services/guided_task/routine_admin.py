@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from backend.core.exceptions import NotFoundError, ValidationError
+from backend.core.exceptions import ConflictError, NotFoundError, ValidationError
 from backend.core.logging import get_logger
 from backend.models.person import ActivityTypeEnum
 from backend.schemas._completion_gate import normalize_completion_gate
@@ -101,6 +101,10 @@ class RoutineAdmin:
         routine = self._ctx.store.get_routine(routine_id)
         if routine is None:
             raise NotFoundError("Routine", routine_id)
+        if any(s.routine_id == routine_id for s in self._ctx.store.list_live_sessions()):
+            raise ConflictError(
+                f"Routine {routine_id} has a live guided session; finish or complete it before replacing steps"
+            )
         ords = [s["ord"] for s in steps_in]
         expected = list(range(len(ords)))
         if sorted(ords) != expected:

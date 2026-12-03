@@ -1493,6 +1493,65 @@ async def complete_quiz_session(session_id: int) -> dict:
     return result
 
 
+@_register(token="routines:read")
+async def list_routines(
+    person_id: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict:
+    """Caregiver-facing: list guided routines with step counts."""
+    if _svc.guided_task_service is None:
+        return {"error": "Guided task service not available"}
+    bounded_limit = max(1, min(int(limit), 200))
+    bounded_offset = max(0, int(offset))
+    result = _svc.guided_task_service.list_routines(
+        person_id=person_id, limit=bounded_limit, offset=bounded_offset
+    )
+    return result.model_dump(mode="json")
+
+
+@_register(token="routines:read")
+async def get_routine(routine_id: int) -> dict:
+    """Caregiver-facing: read one guided routine and its ordered steps."""
+    if _svc.guided_task_service is None:
+        return {"error": "Guided task service not available"}
+    try:
+        result = _svc.guided_task_service.get_routine_detail(routine_id)
+    except AppError as exc:
+        return {"error": exc.message}
+    return result.model_dump(mode="json")
+
+
+@_register(token="guided_sessions:read")
+async def list_guided_sessions(
+    person_id: str | None = None,
+    status: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict:
+    """Caregiver-facing: list live and historical guided sessions."""
+    if _svc.guided_task_service is None:
+        return {"error": "Guided task service not available"}
+    bounded_limit = max(1, min(int(limit), 200))
+    bounded_offset = max(0, int(offset))
+    result = _svc.guided_task_service.list_sessions(
+        person_id=person_id, status=status, limit=bounded_limit, offset=bounded_offset
+    )
+    return result.model_dump(mode="json")
+
+
+@_register(token="guided_sessions:read")
+async def get_guided_session_detail(session_id: int) -> dict:
+    """Caregiver-facing: read a guided session with current step, timeline events, and transcript."""
+    if _svc.guided_task_service is None:
+        return {"error": "Guided task service not available"}
+    try:
+        result = await _svc.guided_task_service.get_detail(session_id)
+    except AppError as exc:
+        return {"error": exc.message}
+    return result.model_dump(mode="json")
+
+
 @_register(token="guided_sessions:read")
 async def get_active_guided_step(session_id: int) -> dict:
     """Agent-facing: return the current guided-task step descriptor."""
@@ -1570,13 +1629,20 @@ async def record_resident_preference(
         return {"error": "Knowledge ingestion service not available"}
     if not preference or not preference.strip():
         return {"error": "preference must not be empty"}
+    clean_person = (person_id or "").strip()
+    if not clean_person:
+        return {"error": "person_id must not be empty"}
+    if _svc.guided_task_service is not None:
+        resolved = await _svc.guided_task_service.resolve_person_id(clean_person)
+        if isinstance(resolved, str) and resolved:
+            clean_person = resolved
     source_text = preference.strip()
     if context:
         source_text += f"\n\nContext: {context.strip()}"
     doc = await _svc.knowledge_ingestion.create_document(
         title=f"Preference: {preference.strip()[:80]}",
         source_text=source_text,
-        tags=["resident_preference", person_id],
+        tags=["resident_preference", clean_person],
         created_by="guided_companion",
         images=[],
     )

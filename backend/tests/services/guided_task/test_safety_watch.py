@@ -744,3 +744,107 @@ async def test_tick_speaks_calm_hazard_reminder_separately_from_caregiver_escala
 
     assert escalator.calls == [(session.id, "hazard_active", True)]
     assert reminders == [(session.id, "stove burner still on")]
+
+
+async def test_left_room_hazard_check_inspects_expected_room_cameras(
+    db_session, db_factory
+) -> None:
+    """When she wanders out of the expected room and no explicit step/zone cameras
+    are set, the hazard scan must inspect the expected room's cameras rather than
+    following her into the room she walked into."""
+    now = datetime(2026, 6, 17, 12, 0, tzinfo=UTC)
+    db_session.add(HouseholdMember(id="resident-1", name="Resident"))
+    kitchen = Room(name="Kitchen")
+    hallway = Room(name="Hallway")
+    db_session.add_all([kitchen, hallway])
+    db_session.flush()
+
+    # Zone has no explicit camera_ids, so fallback must resolve from kitchen.id.
+    zone = RoomZone(
+        room_id=kitchen.id,
+        name="Stove",
+        polygon=[[0, 0], [1, 0], [1, 1], [0, 1]],
+        camera_ids=[],
+    )
+    db_session.add(zone)
+    db_session.flush()
+
+    routine = Routine(name="Make tea", person_id="resident-1", is_enabled=True)
+    db_session.add(routine)
+    db_session.flush()
+    db_session.add(
+        RoutineStep(
+            routine_id=routine.id,
+            ord=0,
+            prompt_template="Boil water on the stove",
+            completion_gate={"kinds": ["response"]},
+            zone_id=zone.id,
+            camera_ids=[],
+            is_safety_critical=False,
+        )
+    )
+    session = GuidedSession(
+        routine_id=routine.id,
+        person_id="resident-1",
+        status="active",
+        current_step_ord=0,
+        attempts=0,
+        started_at=now,
+        last_activity_at=now,
+    )
+    db_session.add(session)
+    db_session.commit()
+
+    class _ZoneWithoutExplicitCameras:
+        def get_zone(self, zone_id: int) -> _Zone:
+            return _Zone(id=zone_id, room_id=kitchen.id)
+
+        def cameras_for_zone(self, zone_id: int) -> list[str]:
+            return []
+
+    class _RoomTopology:
+        def cameras_in_room(self, room_id: int) -> list[str]:
+            if room_id == kitchen.id:
+                return ["kitchen-cam"]
+            if room_id == hallway.id:
+                return ["hallway-cam"]
+            return []
+
+    requested_cameras: list[str] = []
+
+    class _RecordingBucketizer:
+        def buffer_stats(self) -> dict[str, int]:
+            return {"kitchen-cam": 1, "hallway-cam": 1}
+
+        def forward_buffer(self, window_id, camera_id, lookahead_s, eligible_only=False):
+            requested_cameras.append(camera_id)
+            return [
+                {
+                    "camera_id": camera_id,
+                    "event_time": (now + timedelta(seconds=12)).isoformat(),
+                    "detections": [],
+                    "minio_key": f"frames/{camera_id}.jpg",
+                    "image_eligible": True,
+                }
+            ]
+
+    watch = _watch(
+        db_factory,
+        _Clock(now=now + timedelta(seconds=15)),
+        person_location_service=_LocationService(room_id=hallway.id),
+        zone_service=_ZoneWithoutExplicitCameras(),
+        camera_topology=_RoomTopology(),
+        camera_source_resolver=lambda _cid: "cts",
+        bucketizer=_RecordingBucketizer(),
+        scene_analysis_client=_Scene([_Hazard()]),
+        minio_client=_Minio(),
+    )
+
+    events = await watch.evaluate(session=session)
+    conditions = {e["condition"]: e for e in events}
+    assert "left_expected_room" in conditions
+    assert "hazard_active" in conditions
+    assert requested_cameras == ["kitchen-cam"]
+    assert conditions["hazard_active"]["detail"]["cameras"] == [
+        {"id": "kitchen-cam", "source": "cts"}
+    ]

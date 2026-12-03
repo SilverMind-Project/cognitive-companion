@@ -298,3 +298,23 @@ def test_routine_with_session_history_cannot_be_deleted(db_factory, db_session) 
         ]
         is False
     )
+
+
+def test_step_replace_rejected_while_session_is_live(db_factory, db_session) -> None:
+    _seed_member(db_session)
+    client = _client(db_factory, _admin())
+    routine_id = client.post(
+        "/api/v1/routines", json={"name": "Make Tea", "person_id": "resident-1"}
+    ).json()["id"]
+    client.put(
+        f"/api/v1/routines/{routine_id}/steps",
+        json={"steps": [{"ord": 0, "prompt_template": "Boil water."}]},
+    )
+    assert client.post(f"/api/v1/routines/{routine_id}/test-run", json={}).status_code == 201
+
+    conflict = client.put(
+        f"/api/v1/routines/{routine_id}/steps",
+        json={"steps": [{"ord": 0, "prompt_template": "Pour tea."}]},
+    )
+    assert conflict.status_code == 409
+    assert "live guided session" in conflict.text

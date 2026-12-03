@@ -606,3 +606,38 @@ async def test_tick_rearms_a_timeout_lost_on_restart(db_session) -> None:
     clock.advance(60)
     await svc.tick(clock.now)
     assert scheduler.jobs[job_id] == clock.now
+
+
+@pytest.mark.asyncio
+async def test_tick_respects_summon_timeout_exceeding_resume_grace(db_session) -> None:
+    """When summon_timeout_s > resume_grace_s, Watch.tick must not prematurely
+    abandon the summoning session at resume_grace_s."""
+    from backend.models.guided_task import GuidedSession
+
+    routine_id = _seed_long_step(db_session, timeout_s=300)
+    clock = _Clock()
+    svc = GuidedTaskService(
+        db_factory=lambda: db_session,
+        voice=_RecordingVoice(),
+        escalator=_RecordingEscalator(),
+        settings=_settings(),  # resume_grace_s = 600
+        time_fn=clock,
+        safety_watch=FakeSafetyWatch(),
+    )
+    # No ws_manager / person_location -> enters summoning with summon_timeout_s=900.
+    session = await svc.request_start(
+        routine_id, "resident-1", require_presence=True, summon_timeout_s=900
+    )
+    assert session.status == "summoning"
+
+    clock.advance(601)
+    await svc.tick(clock.now)
+    db_session.expire_all()
+    assert db_session.get(GuidedSession, session.id).status == "summoning"
+
+    clock.advance(305)
+    await svc.tick(clock.now)
+    db_session.expire_all()
+    ended = db_session.get(GuidedSession, session.id)
+    assert ended.status == "abandoned"
+    assert ended.outcome == "abandoned"

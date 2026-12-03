@@ -160,6 +160,9 @@ class GuidedTaskService:
     def get_live_session_for_person(self, person_id: str) -> GuidedSession | None:
         return self._ctx.store.get_live_session_for_person(person_id)
 
+    async def resolve_person_id(self, person_id_or_name: str) -> str:
+        return self._ctx.resolve_person_id(person_id_or_name)
+
     # ------------------------------------------------------------------
     # Test-only shims: a handful of tests reach into these private
     # attributes/methods directly (not module imports, so the "enumerate

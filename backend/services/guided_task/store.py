@@ -417,11 +417,20 @@ class GuidedTaskStore:
             db.close()
 
     def prune_events_before(self, cutoff: datetime) -> int:
+        """Delete events belonging to completed sessions older than ``cutoff``.
+
+        Scoping to completed sessions whose ``completed_at < cutoff`` keeps
+        retained and live sessions' event timelines intact.
+        """
         db = self._db_factory()
         try:
+            prunable_sessions = select(GuidedSession.id).where(
+                GuidedSession.completed_at.isnot(None),
+                GuidedSession.completed_at < cutoff,
+            )
             rows = (
                 db.query(GuidedSessionEvent)
-                .filter(GuidedSessionEvent.at < cutoff)
+                .filter(GuidedSessionEvent.session_id.in_(prunable_sessions))
                 .delete(synchronize_session=False)
             )
             db.commit()

@@ -294,3 +294,44 @@ async def test_release_takeover_resets_attempts_and_overrun_clock(db_session, db
     after = db_session.get(GuidedSession, session.id)
     assert after.status == "active"
     assert after.attempts == 1
+
+
+@pytest.mark.asyncio
+async def test_release_takeover_preserves_step_entered_at_for_min_duration_s(
+    db_session, db_factory
+) -> None:
+    """Releasing takeover resets the overrun budget without forcing the resident
+    to re-wait step.min_duration_s if that floor has already elapsed."""
+    from backend.observability.metrics import location_metrics as guided_metrics
+
+    db_session.add(HouseholdMember(id="resident-1", name="Resident"))
+    db_session.flush()
+    routine = Routine(name="Steep tea", person_id="resident-1", is_enabled=True)
+    routine.steps.append(RoutineStep(ord=0, prompt_template="Steep tea", min_duration_s=60))
+    routine.steps.append(RoutineStep(ord=1, prompt_template="Enjoy tea"))
+    db_session.add(routine)
+    db_session.commit()
+
+    clock = _Clock()
+    service = _service(db_factory, clock)
+    session = await service.start(routine.id, "resident-1")
+
+    # Wait 70 s so min_duration_s (60 s) has genuinely elapsed on step 0.
+    clock.now += timedelta(seconds=70)
+    await service.begin_takeover(session.id)
+    clock.now += timedelta(seconds=5)
+    await service.release_takeover(session.id)
+
+    # Confirming 1 s after release must advance immediately rather than being
+    # blocked by min_duration_not_elapsed.
+    clock.now += timedelta(seconds=1)
+    result = await service.handle_completion(session.id, {"confirmed": True, "step_ord": 0})
+    assert result["advanced"] is True
+
+    # Also verify caregiver_advance increments guided_steps_total on step 1 -> complete.
+    before_complete = guided_metrics.guided_steps_total.labels(result="completed")._value.get()
+    await service.begin_takeover(session.id)
+    adv = await service.caregiver_advance(session.id)
+    assert adv["done"] is True
+    after_complete = guided_metrics.guided_steps_total.labels(result="completed")._value.get()
+    assert after_complete == before_complete + 1

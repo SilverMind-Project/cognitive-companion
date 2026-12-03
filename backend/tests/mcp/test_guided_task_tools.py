@@ -101,6 +101,26 @@ async def test_record_resident_preference_rejects_empty_preference(knowledge_ing
 
 
 @pytest.mark.asyncio
+async def test_record_resident_preference_canonicalizes_person_name_via_service(
+    guided_service, knowledge_ingestion
+) -> None:
+    from backend.mcp.server import record_resident_preference
+
+    guided_service.resolve_person_id.return_value = "resident-1"
+    doc = type("Doc", (), {"id": 43})()
+    knowledge_ingestion.create_document.return_value = doc
+
+    result = await record_resident_preference("Ruth", "Likes ginger tea")
+
+    assert result == {"document_id": 43, "recorded": True}
+    guided_service.resolve_person_id.assert_awaited_once_with("Ruth")
+    assert knowledge_ingestion.create_document.call_args.kwargs["tags"] == [
+        "resident_preference",
+        "resident-1",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_mark_complete_calls_handle_completion_with_confirmed_evidence(
     guided_service,
 ) -> None:
@@ -193,3 +213,62 @@ async def test_report_step_blocked_records_event(guided_service) -> None:
 
     assert result == {"acknowledged": True}
     guided_service.report_blocked.assert_awaited_once_with(7, "confused")
+
+
+@pytest.mark.asyncio
+async def test_caregiver_routine_and_session_read_tools_delegate_to_service(
+    db_session, db_factory
+) -> None:
+    from backend.core.config import Settings
+    from backend.mcp.server import (
+        _svc,
+        get_guided_session_detail,
+        get_routine,
+        list_guided_sessions,
+        list_routines,
+    )
+    from backend.models.guided_task import Routine, RoutineStep
+    from backend.models.person import HouseholdMember
+    from backend.services.guided_task.service import GuidedTaskService
+
+    db_session.add(HouseholdMember(id="resident-1", name="Ruth"))
+    db_session.flush()
+    routine = Routine(name="Make tea", person_id="resident-1", is_enabled=True)
+    routine.steps.append(RoutineStep(ord=0, prompt_template="Fill kettle."))
+    db_session.add(routine)
+    db_session.commit()
+
+    real_svc = GuidedTaskService(
+        db_factory=db_factory,
+        settings=Settings.from_dict(
+            {
+                "guided_task": {
+                    "step_timeout_s": 300,
+                    "max_step_attempts": 3,
+                    "resume_grace_s": 600,
+                }
+            }
+        ),
+    )
+    session = await real_svc.start(routine.id, "resident-1")
+
+    original = _svc.guided_task_service
+    _svc.guided_task_service = real_svc
+    try:
+        routines_out = await list_routines(person_id="resident-1")
+        routine_detail = await get_routine(routine.id)
+        missing_routine = await get_routine(99999)
+        sessions_out = await list_guided_sessions(person_id="resident-1")
+        session_detail = await get_guided_session_detail(session.id)
+    finally:
+        _svc.guided_task_service = original
+
+    assert routines_out["total"] == 1
+    assert routines_out["items"][0]["id"] == routine.id
+    assert routine_detail["routine"]["name"] == "Make tea"
+    assert len(routine_detail["steps"]) == 1
+    assert "error" in missing_routine
+    assert sessions_out["total"] == 1
+    assert sessions_out["items"][0]["id"] == session.id
+    assert session_detail["session"]["id"] == session.id
+    assert session_detail["current_step"]["ord"] == 0

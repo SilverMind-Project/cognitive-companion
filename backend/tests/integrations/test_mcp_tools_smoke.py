@@ -84,9 +84,13 @@ EXPECTED_TOOLS = {
     "get_wearable_assignments",
     "get_wearable_device_status",
     "run_companion_surface_test",
+    "list_routines",
+    "get_routine",
+    "list_guided_sessions",
+    "get_guided_session_detail",
 }
 
-EXPECTED_COUNT = 69
+EXPECTED_COUNT = 73
 
 
 # ---------------------------------------------------------------------------

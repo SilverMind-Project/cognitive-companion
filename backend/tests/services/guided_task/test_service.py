@@ -731,3 +731,84 @@ async def test_end_to_end_tea_run_ledger_episode_events_and_readback(db_session,
     next_session = await service2.start(routine.id, "resident-1")
     step = await service2.get_active_step(next_session.id)
     assert "Last time this routine:" in step["prompt_text"]
+
+
+@pytest.mark.asyncio
+async def test_prune_retained_data_preserves_events_of_live_and_recent_sessions(
+    db_session, db_factory
+):
+    from backend.models.guided_task import GuidedSessionEvent
+
+    db_session.add(HouseholdMember(id="resident-1", name="Ruth"))
+    db_session.flush()
+    routine = Routine(name="Make tea", person_id="resident-1", is_enabled=True)
+    routine.steps.append(RoutineStep(ord=0, prompt_template="Boil water"))
+    db_session.add(routine)
+    db_session.flush()
+
+    now = datetime(2026, 6, 17, 12, 0, tzinfo=UTC)
+    old_at = now - timedelta(days=35)
+    recent_at = now - timedelta(days=1)
+
+    aged_session = GuidedSession(
+        routine_id=routine.id,
+        person_id="resident-1",
+        status="completed",
+        outcome="completed",
+        current_step_ord=0,
+        attempts=0,
+        started_at=old_at,
+        last_activity_at=old_at,
+        completed_at=old_at,
+    )
+    recent_completed = GuidedSession(
+        routine_id=routine.id,
+        person_id="resident-1",
+        status="completed",
+        outcome="completed",
+        current_step_ord=0,
+        attempts=0,
+        started_at=old_at,
+        last_activity_at=recent_at,
+        completed_at=recent_at,
+    )
+    live_session = GuidedSession(
+        routine_id=routine.id,
+        person_id="resident-1",
+        status="active",
+        current_step_ord=0,
+        attempts=0,
+        started_at=old_at,
+        last_activity_at=now,
+    )
+    db_session.add_all([aged_session, recent_completed, live_session])
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            GuidedSessionEvent(
+                session_id=aged_session.id, at=old_at, kind="session_started", actor="system"
+            ),
+            GuidedSessionEvent(
+                session_id=recent_completed.id, at=old_at, kind="session_started", actor="system"
+            ),
+            GuidedSessionEvent(
+                session_id=live_session.id, at=old_at, kind="session_started", actor="system"
+            ),
+        ]
+    )
+    db_session.commit()
+
+    clock = _Clock()
+    clock.now = now
+    service = _service(db_factory, clock)
+    assert await service.resolve_person_id("ruth") == "resident-1"
+
+    summary = await service.prune_retained_data()
+    assert summary["events"] == 1
+
+    db_session.expire_all()
+    remaining_session_ids = set(
+        db_session.execute(select(GuidedSessionEvent.session_id)).scalars().all()
+    )
+    assert remaining_session_ids == {recent_completed.id, live_session.id}

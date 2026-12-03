@@ -317,9 +317,10 @@ class Summon:
     def _reaches_surface(self, surface_id: str | None) -> bool:
         """Whether a step spoken now would reach a companion screen for ``surface_id``.
 
-        True when that surface is connected, or when it is not and another companion
-        screen is (the delivery then falls back to every screen, as before surfaces
-        were routed). An admin CTS live view is never a companion screen.
+        True when ``surface_id`` is known and currently connected (an offline
+        target surface summons rather than speaking in another room), or when no
+        surface was resolved and at least one companion screen is connected.
+        An admin CTS live view is never a companion screen.
         """
         ws_manager = self._ctx.ws_manager
         if ws_manager is None:

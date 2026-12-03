@@ -356,8 +356,37 @@ async def test_mode_all_assists_required(db_session, monkeypatch) -> None:
     session = await svc.request_start(routine_id, "resident-1")
     res = await svc.handle_completion(session.id, {"confirmed": True, "step_ord": 0})
 
-    # Activity assist failed and "all" mode requires every assist: does not advance.
+    # Activity assist failed and "all" mode requires every assist: records gate_held and holds.
     assert res["advanced"] is False
+    held_events = list(
+        db_session.execute(
+            select(GuidedSessionEvent).where(
+                GuidedSessionEvent.session_id == session.id,
+                GuidedSessionEvent.kind == "gate_held",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(held_events) == 1
+    assert held_events[0].detail["failed_assists"] == ["activity_signal"]
+
+    # Reaching max_disagreements (2) defers to her word rather than trapping her indefinitely.
+    clock.advance(20)
+    res2 = await svc.handle_completion(session.id, {"confirmed": True, "step_ord": 0})
+    assert res2["advanced"] is True
+    deferred_events = list(
+        db_session.execute(
+            select(GuidedSessionEvent).where(
+                GuidedSessionEvent.session_id == session.id,
+                GuidedSessionEvent.kind == "assist_deferred",
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(deferred_events) == 1
+    assert deferred_events[0].detail["action"] == "advance"
 
 
 @pytest.mark.asyncio

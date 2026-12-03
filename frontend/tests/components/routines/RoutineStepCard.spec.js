@@ -7,7 +7,8 @@ vi.mock("@/components/routines/CompletionGateEditor.vue", () => ({
   default: {
     name: "CompletionGateEditor",
     template: '<div class="completion-gate-editor-stub"></div>',
-    props: ["modelValue", "roomId"],
+    props: ["modelValue", "roomId", "personId", "cameraIds", "zoneId"],
+    emits: ["update:modelValue"],
   },
 }));
 
@@ -181,6 +182,22 @@ describe("RoutineStepCard", () => {
     await wrapper.find("button.v-btn-stub").trigger("click");
     const editor = wrapper.findComponent({ name: "SkipConditionEditor" });
     editor.vm.$emit("update:modelValue", { kind: "activity_signal" });
+    await wrapper.find(".confirm-btn").trigger("click");
+
+    expect(notifyError).toHaveBeenCalled();
+    expect(wrapper.emitted("update")).toBeFalsy();
+    expect(wrapper.find(".app-dialog-stub").exists()).toBe(true);
+  });
+
+  it("blocks saving a vision_confirm step without an attached gate graph", async () => {
+    notifyError.mockClear();
+    const wrapper = mountStepCard();
+    await wrapper.find("button.v-btn-stub").trigger("click");
+    const gateEditor = wrapper.findComponent({ name: "CompletionGateEditor" });
+    gateEditor.vm.$emit("update:modelValue", {
+      kinds: ["response", "vision_confirm"],
+      vision: {},
+    });
     await wrapper.find(".confirm-btn").trigger("click");
 
     expect(notifyError).toHaveBeenCalled();

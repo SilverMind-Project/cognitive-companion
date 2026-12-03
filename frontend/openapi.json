@@ -6198,6 +6198,12 @@
       },
       "GuidedCompletionSummaryEnvelope": {
         "properties": {
+          "assisted_completed": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Assisted Completed",
+            "type": "integer"
+          },
           "completed": {
             "minimum": 0.0,
             "title": "Completed",

@@ -158,3 +158,80 @@ async def test_room_scoped_rule_with_guided_task_start_fires_end_to_end(db_sessi
     assert created is not None
     assert created.routine_id == routine.id
     assert created.person_id == "mom"
+
+
+@pytest.mark.asyncio
+async def test_resume_merges_guided_session_outcome_for_downstream_steps(db_session, db_factory):
+    from backend.models.pipeline import PipelineEdge
+
+    db_session.add(HouseholdMember(id="mom", name="Mom"))
+    db_session.commit()
+
+    routine = Routine(name="Morning tea", person_id="mom", is_enabled=True)
+    routine.steps.append(RoutineStep(ord=0, prompt_template="Let's make some tea."))
+    db_session.add(routine)
+    db_session.commit()
+    db_session.refresh(routine)
+
+    rule = Rule(name="Tea then branch", enabled=True, trigger_types=["manual"])
+    db_session.add(rule)
+    db_session.flush()
+
+    start_step = PipelineStep(
+        rule_id=rule.id,
+        order=1,
+        step_type="guided_task_start",
+        label="guided_task_start_1",
+        config_json={"routine_id": routine.id, "require_presence": False},
+        enabled=True,
+    )
+    cond_step = PipelineStep(
+        rule_id=rule.id,
+        order=2,
+        step_type="condition",
+        label="condition_1",
+        config_json={
+            "expression": "{{ steps.guided_task_start_1.outputs.outcome == 'completed' }}"
+        },
+        enabled=True,
+    )
+    db_session.add_all([start_step, cond_step])
+    db_session.flush()
+    db_session.add(
+        PipelineEdge(
+            rule_id=rule.id,
+            source_step_id=start_step.id,
+            source_port="main",
+            target_step_id=cond_step.id,
+            target_port="in",
+        )
+    )
+    db_session.commit()
+
+    guided_task = _FakeGuidedTaskService(db_factory)
+    services = SC(db_factory=db_factory, guided_task=guided_task)
+    executor = PipelineExecutor(services)
+    execution = await executor.execute(rule, TriggerContext(trigger_type="manual"), db_session)
+    assert execution.status == "waiting"
+
+    session_id = execution.pipeline_data_json["steps"]["guided_task_start_1"]["outputs"][
+        "guided_session_id"
+    ]
+    completed_at = datetime.now(UTC)
+    guided_session = db_session.get(GuidedSession, session_id)
+    guided_session.status = "completed"
+    guided_session.outcome = "completed"
+    guided_session.completed_at = completed_at
+    db_session.commit()
+
+    await executor.resume(execution.id, db_session)
+    db_session.refresh(execution)
+
+    assert execution.status == "completed"
+    merged_outputs = execution.pipeline_data_json["steps"]["guided_task_start_1"]["outputs"]
+    assert merged_outputs["status"] == "completed"
+    assert merged_outputs["outcome"] == "completed"
+    assert merged_outputs["completed_at"] == completed_at.isoformat()
+    cond_outputs = execution.pipeline_data_json["steps"]["condition_1"]["outputs"]
+    assert cond_outputs["condition"]["result"] is True
+    assert cond_outputs["condition"]["branch"] == "true"

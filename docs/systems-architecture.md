@@ -260,6 +260,17 @@ Execution observability has a deliberate API boundary:
 
 The Vue admin UI exposes one execution surface under `/admin/executions`. Compatibility routes redirect `/admin/workflows` to the history tab and `/admin/activity` to the live tab. `PipelineMonitorCanvas` can render live or historic executions, while `ExecutionInspector` fetches the canonical detail endpoint.
 
+## Guided companion and vision gate graphs
+
+Guided Companion walks a resident with dementia through multi-step daily living routines (tea making, medication, handwashing, bedtime) one step at a time over voice and screen. Unlike reactive, graph-shaped Rules Pipelines that run in seconds on sensor or schedule triggers, a `Routine` is a strictly linear sequence of `RoutineStep` rows (`0..N-1`) with optional forward-only `skip_condition` rules, managed over minutes to an hour by a deterministic state machine (`GuidedTaskStateMachine`) paired with a per-turn Gemini Live voice session:
+
+- **Hybrid control**: Pure, clock-injectable code (`backend/services/guided_task/state_machine.py`) owns step advancement, `min_duration_s`, attempt budgets, timeout ladders, nag-suppression, escalation, caregiver takeover, and abandonment. Gemini Live owns natural multilingual conversation (Tamil, Tanglish, English) within a step and proposes transitions via MCP tools (`mark_guided_step_complete` with mandatory `[step_ord N of M]` stale-step validation, `repeat_guided_step`, `report_step_blocked`, `request_caregiver_help`).
+- **Trigger, verifier, and assist completion gates**: Every step requires resident confirmation (`ResponseEvaluator` trigger, spoken via MCP or tapped on `GuidedTaskWidget.vue`) so vision never traps a resident. Optional `VisionEvaluator` runs as an authoritative verifier with bounded disagreement (`max_disagreements`), while `ActivitySignalEvaluator` and `ZonePresenceEvaluator` run as advisory (`any`) or required (`all`) assists.
+- **Two bridges to Rules Pipelines**:
+  1. `guided_task_start` allows any triggered Rule pipeline to launch a `Routine`, park its `WorkflowExecution` up to a routine-scale ceiling (`max_pipeline_park_s`), and resume asynchronously when the `GuidedSession` terminates, merging final `status`, `outcome`, and `completed_at` into `pipeline_data`.
+  2. `GateGraphRunner` executes callable `Rule` subgraphs (`trigger_types == []`, built from `gate_safe` steps `media_window_poll`, `scene_analysis`, `condition`, `llm_call`, and a single `gate_verdict` sink) non-durably in memory under two profiles: `confirm` (on "done") and `watch` (background 20 s tick for nag-suppression, cool-off cache warming, and opt-in K-streak `auto_advance`). Camera selection follows a source-tagged cascade across CTS and reCamera (`explicit step/zone camera_ids -> live identity sighting -> zone coverage -> room cameras`).
+- **Safety, caregiver takeover, and memory**: `GuidedTaskSafetyWatch` monitors `left_expected_room`, `hazard_active`, `no_motion`, and `confusion_distress` on every active tick. Diagnostic escalations go strictly to caregiver allowlist channels (`telegram`, `webhook`) and `/ws/pipeline`, never to `/ws/audio` or in-room speakers. Caregivers can take over a live session at `/admin/guided-sessions/{id}`, speak seamlessly through the same companion voice (`actor="caregiver"` in the linked `conversation_sessions` transcript), advance steps, or release back to autonomous coaching. Companion tablets and TVs hold owner-keyed screen/microphone capture leases (`surface_lease.py`), and terminal transitions record completed `ActivitySession` ledger rows plus one `guided_episode` observation in semantic memory (`GuidedMemoryBridge`).
+
 ## Plugin systems
 
 Pipeline steps, notification channels, and context filters are auto-discovered from `backend/steps/builtin`, `backend/channels/builtin`, and `backend/filters/builtin`.
@@ -340,6 +351,9 @@ Key design principles:
 | Surface | Role |
 | --- | --- |
 | `/admin/rules/{id}` | Rule settings, context filters, dependencies, graph canvas, step config |
+| `/admin/routines` and `/admin/routines/{id}` | Guided routine list, linear step builder, completion gates, and inline `GateEditorDialog` (`PipelineCanvas mode="gate"`) |
+| `/admin/guided-sessions` and `/admin/guided-sessions/{id}` | Live and historical guided sessions, escalation banner, event timeline, transcript, and seamless caregiver takeover console |
+| `/admin/routine-metrics` | Per-resident routine completion, attempts per step, time-to-complete, abandonment, escalation, vision agreement, watch, and gate cost metrics |
 | `/admin/executions` | Unified live and history execution observability |
 | `/admin/camera-media` | Unified reCamera and CTS buffer and rate-limit observability |
 | `/companion` | Resident-facing PWA widgets, voice, popups, TTS announcements |

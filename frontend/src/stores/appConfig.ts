@@ -16,6 +16,8 @@ import { getAppInfo } from "@/services/modules/admin";
 import { getAppTimezone, initTimezone } from "@/services/timezone.js";
 import { useNotify } from "@/composables/useNotify";
 
+export const APP_INFO_TIMEOUT_MS = 3000;
+
 export const useAppConfigStore = defineStore("appConfig", () => {
   const timezone = ref<string>(getAppTimezone());
   const appName = ref<string>("");
@@ -25,12 +27,21 @@ export const useAppConfigStore = defineStore("appConfig", () => {
   /**
    * Fetch app info and hand the timezone to timezone.js.
    *
-   * Never throws: a backend that is down at page load must not block the mount. The formatters
-   * then fall back to the last cached value (or UTC), which is the pre-refactor behavior.
+   * Never throws and never hangs indefinitely: a backend that is down or wedged at page load
+   * must not block the mount. The formatters then fall back to the last cached value (or UTC),
+   * which is the pre-refactor behavior.
    */
-  async function bootstrap(): Promise<void> {
+  async function bootstrap(timeoutMs: number = APP_INFO_TIMEOUT_MS): Promise<void> {
+    const controller = new AbortController();
+    let timerId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const info = await getAppInfo();
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timerId = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`app-info timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      });
+      const info = await Promise.race([getAppInfo({ signal: controller.signal }), timeoutPromise]);
       initTimezone(info.timezone);
       timezone.value = getAppTimezone();
       appName.value = info.name;
@@ -39,6 +50,8 @@ export const useAppConfigStore = defineStore("appConfig", () => {
     } catch {
       const { notify } = useNotify();
       notify.warning(`Failed to fetch app-info; timezone defaults to ${getAppTimezone()}`);
+    } finally {
+      if (timerId !== undefined) clearTimeout(timerId);
     }
   }
 

@@ -53,7 +53,7 @@ router = APIRouter(prefix="/wearables", tags=["wearables"])
 
 
 @router.get("/site-config", response_model=WearableSiteConfigOut)
-async def get_wearable_site_config(
+def get_wearable_site_config(
     svc: WearableSiteConfigService = Depends(get_wearable_site_config_service),
     _auth: AuthContext = Depends(require_permission("wearables.site_config:read")),
 ) -> WearableSiteConfigOut:
@@ -62,7 +62,7 @@ async def get_wearable_site_config(
 
 
 @router.get("/assignments", response_model=WearableAssignmentsOut)
-async def list_wearable_assignments(
+def list_wearable_assignments(
     svc: WearableBindingService = Depends(get_wearable_binding_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
 ) -> WearableAssignmentsOut:
@@ -71,7 +71,7 @@ async def list_wearable_assignments(
 
 
 @router.get("/devices", response_model=WearableDeviceListOut)
-async def list_wearable_devices(
+def list_wearable_devices(
     active_only: bool = Query(default=False),
     svc: WearableDeviceService = Depends(get_wearable_device_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
@@ -81,7 +81,7 @@ async def list_wearable_devices(
 
 
 @router.post("/devices", response_model=WearableDeviceOut, status_code=201)
-async def create_wearable_device(
+def create_wearable_device(
     body: WearableDeviceCreate,
     svc: WearableDeviceService = Depends(get_wearable_device_service),
     auth: AuthContext = Depends(require_permission("wearables:write")),
@@ -91,7 +91,7 @@ async def create_wearable_device(
 
 
 @router.get("/devices/{device_id}", response_model=WearableDeviceOut)
-async def get_wearable_device(
+def get_wearable_device(
     device_id: uuid.UUID,
     svc: WearableDeviceService = Depends(get_wearable_device_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
@@ -101,7 +101,7 @@ async def get_wearable_device(
 
 
 @router.patch("/devices/{device_id}", response_model=WearableDeviceOut)
-async def update_wearable_device(
+def update_wearable_device(
     device_id: uuid.UUID,
     body: WearableDeviceUpdate,
     svc: WearableDeviceService = Depends(get_wearable_device_service),
@@ -112,7 +112,7 @@ async def update_wearable_device(
 
 
 @router.get("/devices/{device_id}/status", response_model=WearableDeviceStatusOut)
-async def get_wearable_device_status(
+def get_wearable_device_status(
     device_id: uuid.UUID,
     svc: WearableDeviceService = Depends(get_wearable_device_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
@@ -122,7 +122,7 @@ async def get_wearable_device_status(
 
 
 @router.get("/devices/{device_id}/bindings", response_model=list[WearableBindingOut])
-async def list_wearable_device_bindings(
+def list_wearable_device_bindings(
     device_id: uuid.UUID,
     svc: WearableBindingService = Depends(get_wearable_binding_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
@@ -132,7 +132,7 @@ async def list_wearable_device_bindings(
 
 
 @router.post("/devices/{device_id}/bind", response_model=WearableBindingOut, status_code=201)
-async def bind_wearable_device(
+def bind_wearable_device(
     device_id: uuid.UUID,
     body: WearableBindingCreate,
     svc: WearableBindingService = Depends(get_wearable_binding_service),
@@ -149,7 +149,7 @@ async def bind_wearable_device(
 
 
 @router.post("/devices/{device_id}/unbind", response_model=WearableBindingOut)
-async def unbind_wearable_device(
+def unbind_wearable_device(
     device_id: uuid.UUID,
     body: WearableUnbindRequest | None = None,
     svc: WearableBindingService = Depends(get_wearable_binding_service),
@@ -174,7 +174,7 @@ async def list_rf_nodes(
 
 
 @router.post("/nodes/survey-check", response_model=RfNodeSurveyCheckOut)
-async def check_rf_node_survey(
+def check_rf_node_survey(
     body: RfNodeSurveyCheckRequest,
     svc: RfNodeService = Depends(get_rf_node_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
@@ -184,7 +184,7 @@ async def check_rf_node_survey(
 
 
 @router.post("/nodes", response_model=RfNodeOut, status_code=201)
-async def create_rf_node(
+def create_rf_node(
     body: RfNodeCreate,
     svc: RfNodeService = Depends(get_rf_node_service),
     auth: AuthContext = Depends(require_permission("wearables:write")),
@@ -204,7 +204,7 @@ async def get_rf_node(
 
 
 @router.patch("/nodes/{node_id}", response_model=RfNodeOut)
-async def update_rf_node(
+def update_rf_node(
     node_id: uuid.UUID,
     body: RfNodeUpdate,
     svc: RfNodeService = Depends(get_rf_node_service),
@@ -215,7 +215,7 @@ async def update_rf_node(
 
 
 @router.delete("/nodes/{node_id}", status_code=204)
-async def delete_rf_node(
+def delete_rf_node(
     node_id: uuid.UUID,
     svc: RfNodeService = Depends(get_rf_node_service),
     auth: AuthContext = Depends(require_permission("wearables:write")),
@@ -226,7 +226,7 @@ async def delete_rf_node(
 
 
 @router.get("/position-sensors", response_model=PositionSensorListOut)
-async def list_position_sensors(
+def list_position_sensors(
     active_only: bool = Query(default=False),
     svc: PositionSensorService = Depends(get_position_sensor_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
@@ -236,7 +236,7 @@ async def list_position_sensors(
 
 
 @router.post("/position-sensors", response_model=PositionSensorOut, status_code=201)
-async def create_position_sensor(
+def create_position_sensor(
     body: PositionSensorCreate,
     svc: PositionSensorService = Depends(get_position_sensor_service),
     auth: AuthContext = Depends(require_permission("wearables:write")),
@@ -246,7 +246,7 @@ async def create_position_sensor(
 
 
 @router.get("/position-sensors/{sensor_uuid}", response_model=PositionSensorOut)
-async def get_position_sensor(
+def get_position_sensor(
     sensor_uuid: uuid.UUID,
     svc: PositionSensorService = Depends(get_position_sensor_service),
     _auth: AuthContext = Depends(require_permission("wearables:read")),
@@ -256,7 +256,7 @@ async def get_position_sensor(
 
 
 @router.patch("/position-sensors/{sensor_uuid}", response_model=PositionSensorOut)
-async def update_position_sensor(
+def update_position_sensor(
     sensor_uuid: uuid.UUID,
     body: PositionSensorUpdate,
     svc: PositionSensorService = Depends(get_position_sensor_service),
@@ -267,7 +267,7 @@ async def update_position_sensor(
 
 
 @router.delete("/position-sensors/{sensor_uuid}", status_code=204)
-async def delete_position_sensor(
+def delete_position_sensor(
     sensor_uuid: uuid.UUID,
     svc: PositionSensorService = Depends(get_position_sensor_service),
     auth: AuthContext = Depends(require_permission("wearables:write")),

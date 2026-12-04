@@ -365,6 +365,9 @@ async def get_snapshot(
     cam = db.get(CtsCamera, camera_id)
     if not cam:
         raise NotFoundError("Camera", camera_id)
+    # Release the pooled DB connection before awaiting upstream I/O so concurrent
+    # or slow snapshot fetches cannot exhaust SQLAlchemy's QueuePool.
+    db.close()
     try:
         data = await ingress.snapshot(camera_id=camera_id)
         return Response(content=data, media_type="image/jpeg")
@@ -388,6 +391,9 @@ async def get_health(
     cam = db.get(CtsCamera, camera_id)
     if not cam:
         raise NotFoundError("Camera", camera_id)
+    cached_health = cam.health_json
+    # Release the pooled DB connection before awaiting upstream health.
+    db.close()
     try:
         raw_health = await ingress.stream_health(camera_id=camera_id)
         health = {
@@ -396,13 +402,15 @@ async def get_health(
             **raw_health,
         }
         # Persist latest health snapshot for the UI to read without polling ingress.
-        cam.health_json = health
-        db.commit()
+        cam = db.get(CtsCamera, camera_id)
+        if cam is not None:
+            cam.health_json = health
+            db.commit()
         return health
     except (UpstreamError, UpstreamTimeout, UpstreamUnavailable) as exc:
         # Return cached health if upstream is unavailable.
-        if cam.health_json:
-            return {**cam.health_json, "_cached": True}
+        if cached_health:
+            return {**cached_health, "_cached": True}
         raise _upstream_to_http(exc) from exc
 
 
@@ -422,6 +430,8 @@ async def reload_camera(
     cam = db.get(CtsCamera, camera_id)
     if not cam:
         raise NotFoundError("Camera", camera_id)
+    # Release the pooled DB connection before awaiting upstream reload.
+    db.close()
     try:
         await ingress.reload_camera(camera_id=camera_id)
     except (UpstreamError, UpstreamTimeout, UpstreamUnavailable) as exc:

@@ -19,7 +19,8 @@ export const getTelegramTriggerDefaults = () =>
  * the user has supplied a key. The auth middleware still attaches a key if one happens to be
  * present, which the endpoint ignores.
  */
-export const getAppInfo = () => unwrap(client.GET("/api/v1/admin/app-info", {}));
+export const getAppInfo = (options?: { signal?: AbortSignal }) =>
+  unwrap(client.GET("/api/v1/admin/app-info", { signal: options?.signal }));
 
 /** Semantic-memory write recency + activity-ledger population (DL-M01). */
 export const getDailyLivingHealth = () =>

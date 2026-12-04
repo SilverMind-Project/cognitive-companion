@@ -521,3 +521,39 @@ class TestCameraProfileAndOptics:
             )
         finally:
             c._patcher.stop()  # type: ignore[attr-defined]
+
+
+class TestUpstreamDoesNotHoldDbConnection:
+    def test_snapshot_releases_db_transaction_before_awaiting_ingress(self, db_engine: Engine):
+        from backend.core.database import get_db
+
+        c = _make_client(db_engine, cts_enabled=True)
+        try:
+            c.post("/api/v1/cts/cameras", json=CAMERA)
+            Session = sessionmaker(bind=db_engine, autoflush=False, expire_on_commit=False)
+            active_sessions: list = []
+
+            def _override_get_db():
+                db = Session()
+                active_sessions.append(db)
+                try:
+                    yield db
+                finally:
+                    db.close()
+
+            c.app.dependency_overrides[get_db] = _override_get_db  # type: ignore[union-attr]
+
+            observed_in_tx: list[bool] = []
+
+            async def _fake_snapshot(*, camera_id: str) -> bytes:
+                observed_in_tx.append(active_sessions[-1].in_transaction())
+                return b"\xff\xd8\xff\xd9"
+
+            c.app.state.ingress_admin_client.snapshot.side_effect = _fake_snapshot  # type: ignore[union-attr]
+
+            r = c.get("/api/v1/cts/cameras/kitchen-cam-1/snapshot")
+            assert r.status_code == 200
+            assert r.content == b"\xff\xd8\xff\xd9"
+            assert observed_in_tx == [False]
+        finally:
+            c._patcher.stop()  # type: ignore[attr-defined]

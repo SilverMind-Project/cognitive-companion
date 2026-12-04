@@ -89,4 +89,28 @@ describe("main.js bootstrap", () => {
     },
     BOOTSTRAP_TIMEOUT_MS,
   );
+
+  it(
+    "still mounts when app-info hangs indefinitely",
+    async () => {
+      let receivedSignal;
+      mocks.getAppInfo.mockImplementation((opts) => {
+        receivedSignal = opts?.signal;
+        return new Promise(() => {});
+      });
+
+      await import("@/main.js");
+      await vi.waitFor(() => expect(mocks.setApiKeyProvider).toHaveBeenCalled());
+
+      // A wedged backend must abort app-info after the bootstrap timeout and mount anyway.
+      await vi.waitFor(
+        () => {
+          expect(receivedSignal?.aborted).toBe(true);
+          expect(document.querySelector("#app").innerHTML).not.toBe("");
+        },
+        { timeout: 6000 },
+      );
+    },
+    BOOTSTRAP_TIMEOUT_MS,
+  );
 });

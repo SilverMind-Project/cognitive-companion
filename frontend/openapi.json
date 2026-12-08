@@ -35922,7 +35922,7 @@
     },
     "/api/v1/persons/{person_id}/location": {
       "get": {
-        "description": "Return the current location of a person.\n\nU2: response is a PersonLocationEnvelope (strict superset of the pre-U2\nCurrentLocationOut shape \u2014 all pre-U2 fields are present; new fields\nconfidence/quality/staleness_seconds/source/display_name are added).",
+        "description": "Return the current location of a person, or ``null`` when not currently located.\n\n\"Not located right now\" (no open presence segment) is a normal state, not a\nmissing resource: it answers 200 ``null``, matching the MCP tool's\n``found: false`` and ``/cts/presence/currently_in``'s null room. The\nenvelope is a strict superset of the older CurrentLocationOut shape.",
         "operationId": "get_person_location",
         "parameters": [
           {
@@ -35940,7 +35940,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PersonLocationEnvelope"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PersonLocationEnvelope"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Person Location"
                 }
               }
             },

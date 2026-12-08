@@ -90,7 +90,6 @@
   "getPersonHistory",
   "getPersonLocation",
   "getPersonLocations",
-  "getPersonSightings",
   "getPersons",
   "getPipelineRun",
   "getPipelineRuns",

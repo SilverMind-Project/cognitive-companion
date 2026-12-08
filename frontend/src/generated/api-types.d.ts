@@ -4270,11 +4270,12 @@ export interface paths {
         };
         /**
          * Get Person Location
-         * @description Return the current location of a person.
+         * @description Return the current location of a person, or ``null`` when not currently located.
          *
-         *     U2: response is a PersonLocationEnvelope (strict superset of the pre-U2
-         *     CurrentLocationOut shape — all pre-U2 fields are present; new fields
-         *     confidence/quality/staleness_seconds/source/display_name are added).
+         *     "Not located right now" (no open presence segment) is a normal state, not a
+         *     missing resource: it answers 200 ``null``, matching the MCP tool's
+         *     ``found: false`` and ``/cts/presence/currently_in``'s null room. The
+         *     envelope is a strict superset of the older CurrentLocationOut shape.
          */
         get: operations["get_person_location"];
         put?: never;
@@ -21670,7 +21671,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonLocationEnvelope"];
+                    "application/json": components["schemas"]["PersonLocationEnvelope"] | null;
                 };
             };
             /** @description Validation Error */

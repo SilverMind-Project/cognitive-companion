@@ -54,8 +54,6 @@ export const getPersonHistory = (id: string, since?: string, until?: string) =>
     }),
   );
 
-export const getPersonSightings = async (_id: string, _limit = 20) => [];
-
 /**
  * `person_id`, `start_time` and `end_time` are required by the endpoint. The old client
  * defaulted params to `{}`, which could only ever 422; the type makes that unrepresentable.

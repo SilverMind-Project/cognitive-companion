@@ -98,13 +98,14 @@ class TestGetPersonLocation:
         assert body["source"] == "observation"
         assert body["display_name"] == "Grandma"
 
-    def test_returns_404_when_no_location(self):
+    def test_returns_null_when_not_currently_located(self):
         svc = AsyncMock()
         svc.where_is = AsyncMock(return_value=None)
 
         client = _build_app(svc)
         resp = client.get("/api/v1/persons/unknown/location")
-        assert resp.status_code == 404
+        assert resp.status_code == 200
+        assert resp.json() is None
 
     def test_auth_permission_required(self):
         """Without the persons.read permission, returns 403."""

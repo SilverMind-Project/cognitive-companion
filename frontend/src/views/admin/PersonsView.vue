@@ -118,29 +118,23 @@
               <div class="d-flex align-center mb-2">
                 <v-icon color="primary" size="28" class="mr-3">mdi-account-circle</v-icon>
                 <div>
-                  <div class="font-weight-bold">{{ loc.person_name }}</div>
-                  <v-chip :color="statusColor(loc.status)" size="x-small" class="mt-1">
-                    {{ loc.status }}
-                  </v-chip>
+                  <div class="font-weight-bold">{{ loc.display_name || loc.person_id }}</div>
+                  <CcProvenanceBadge :source="loc.source" :quality="loc.quality" class="mt-1" />
                 </div>
               </div>
-              <div v-if="loc.current_room_name" class="text-body-2 d-flex align-center mt-2">
+              <div class="text-body-2 d-flex align-center mt-2">
                 <v-icon size="16" class="mr-1">mdi-map-marker</v-icon>
-                {{ loc.current_room_name }}
+                {{ loc.room_name || "Unknown room" }}
                 <v-chip size="x-small" class="ml-2">{{ Math.round(loc.confidence * 100) }}%</v-chip>
               </div>
-              <div v-if="loc.last_seen_at" class="text-body-2 text-medium-emphasis mt-1">
-                Last seen: {{ formatTime(loc.last_seen_at) }}
-              </div>
-              <div v-if="loc.last_sensor_id" class="text-body-2 text-medium-emphasis mt-1">
-                Sensor: {{ loc.last_sensor_id }}
+              <div class="text-body-2 text-medium-emphasis mt-1">
+                Here since {{ formatTime(loc.since) }}
               </div>
             </v-card>
           </v-col>
           <v-col v-if="locations.length === 0" cols="12">
             <v-alert type="info" variant="tonal">
-              No location data available. Locations are tracked when cameras detect enrolled
-              members.
+              No one is located right now. Locations appear while cameras see enrolled members.
             </v-alert>
           </v-col>
         </v-row>
@@ -421,106 +415,83 @@
         <v-divider />
 
         <!-- Current Location -->
-        <v-card-text v-if="detailLocation" class="pb-0">
+        <v-card-text class="pb-0">
           <v-alert
+            v-if="detailLocation"
             variant="tonal"
-            :color="statusColor(detailLocation.status)"
+            color="success"
             density="compact"
             class="mb-3"
           >
             <div class="d-flex align-center">
               <v-icon size="20" class="mr-2">mdi-map-marker</v-icon>
-              <strong>{{ detailLocation.current_room_name || "Unknown" }}</strong>
-              <v-chip size="x-small" class="ml-2">{{ detailLocation.status }}</v-chip>
+              <strong>{{ detailLocation.room_name || "Unknown room" }}</strong>
+              <CcProvenanceBadge
+                :source="detailLocation.source"
+                :quality="detailLocation.quality"
+                class="ml-2"
+              />
             </div>
-            <div v-if="detailLocation.last_seen_at" class="text-body-2 mt-1">
-              Last seen: {{ formatTime(detailLocation.last_seen_at) }}
+            <div class="text-body-2 mt-1">Here since {{ formatTime(detailLocation.since) }}</div>
+          </v-alert>
+          <v-alert v-else variant="tonal" density="compact" class="mb-3">
+            <div class="d-flex align-center">
+              <v-icon size="20" class="mr-2">mdi-map-marker-off-outline</v-icon>
+              <strong>Not currently located</strong>
+            </div>
+            <div class="text-body-2 mt-1">
+              <template v-if="lastSeen">
+                Last seen in {{ lastSeen.room_name || "an unknown room" }} at
+                {{ formatTime(lastSeen.exited_at || lastSeen.last_observed_at) }}
+              </template>
+              <template v-else>Not seen in the last {{ historyHours }} hours</template>
             </div>
           </v-alert>
         </v-card-text>
 
-        <v-tabs v-model="detailTab" color="primary" density="compact" class="px-4">
-          <v-tab value="history">Location History</v-tab>
-          <v-tab value="sightings">Sightings</v-tab>
-        </v-tabs>
-
-        <v-window v-model="detailTab" class="flex-grow-1 detail-window">
-          <!-- Location History -->
-          <v-window-item value="history" class="h-100 overflow-y-auto">
-            <v-card-text>
-              <div class="d-flex align-center mb-3">
-                <v-select
-                  v-model="historyHours"
-                  :items="[6, 12, 24, 48, 72]"
-                  label="Hours"
-                  variant="outlined"
-                  density="compact"
-                  hide-details
-                  style="max-width: 120px"
-                />
-                <v-btn
-                  variant="text"
-                  icon="mdi-refresh"
-                  size="small"
-                  class="ml-2"
-                  :loading="histLoading"
-                  @click="loadHistory"
-                />
-              </div>
-              <v-timeline v-if="history.length" density="compact" side="end">
-                <v-timeline-item
-                  v-for="h in history"
-                  :key="h.id"
-                  :dot-color="h.exited_at ? 'grey' : 'success'"
-                  size="small"
-                >
-                  <div class="font-weight-medium">{{ h.room_name || "Unknown" }}</div>
-                  <div class="text-body-2 text-medium-emphasis">
-                    {{ formatTime(h.entered_at) }}
-                    <span v-if="h.exited_at"> → {{ formatTime(h.exited_at) }}</span>
-                    <span v-else> (current)</span>
-                  </div>
-                  <v-chip size="x-small" class="mt-1">{{ h.source }}</v-chip>
-                </v-timeline-item>
-              </v-timeline>
-              <div v-else class="text-medium-emphasis text-center py-4">
-                No location history available
-              </div>
-            </v-card-text>
-          </v-window-item>
-
-          <!-- Sightings -->
-          <v-window-item value="sightings" class="h-100 overflow-y-auto">
-            <v-card-text>
-              <v-list v-if="sightings.length" density="compact">
-                <v-list-item v-for="s in sightings" :key="s.id" class="px-0">
-                  <template #prepend>
-                    <v-icon
-                      size="20"
-                      :color="s.source === 'camera' ? 'primary' : 'info'"
-                      class="mr-2"
-                    >
-                      {{ s.source === "camera" ? "mdi-cctv" : "mdi-motion-sensor" }}
-                    </v-icon>
-                  </template>
-                  <v-list-item-title class="text-body-2">
-                    {{ s.room_name || "Unknown" }}
-                    <v-chip size="x-small" class="ml-1"
-                      >{{ Math.round(s.confidence * 100) }}%</v-chip
-                    >
-                    <v-chip v-if="s.direction" size="x-small" color="info" class="ml-1">
-                      {{ directionLabel(s.direction) }}
-                    </v-chip>
-                  </v-list-item-title>
-                  <v-list-item-subtitle>
-                    {{ formatTime(s.timestamp) }} · {{ s.sensor_id }}
-                  </v-list-item-subtitle>
-                </v-list-item>
-              </v-list>
-              <div v-else class="text-medium-emphasis text-center py-4">No sightings recorded</div>
-            </v-card-text>
-          </v-window-item>
-        </v-window>
+        <div class="text-subtitle-2 px-4">Location History</div>
+        <div class="flex-grow-1 detail-window overflow-y-auto">
+          <v-card-text>
+            <div class="d-flex align-center mb-3">
+              <v-select
+                v-model="historyHours"
+                :items="[6, 12, 24, 48, 72]"
+                label="Hours"
+                variant="outlined"
+                density="compact"
+                hide-details
+                style="max-width: 120px"
+              />
+              <v-btn
+                variant="text"
+                icon="mdi-refresh"
+                size="small"
+                class="ml-2"
+                :loading="histLoading"
+                @click="loadHistory"
+              />
+            </div>
+            <v-timeline v-if="history.length" density="compact" side="end">
+              <v-timeline-item
+                v-for="h in history"
+                :key="h.id"
+                :dot-color="h.exited_at ? 'grey' : 'success'"
+                size="small"
+              >
+                <div class="font-weight-medium">{{ h.room_name || "Unknown" }}</div>
+                <div class="text-body-2 text-medium-emphasis">
+                  {{ formatTime(h.entered_at) }}
+                  <span v-if="h.exited_at"> → {{ formatTime(h.exited_at) }}</span>
+                  <span v-else> (current)</span>
+                </div>
+                <v-chip size="x-small" class="mt-1">{{ h.entry_source }}</v-chip>
+              </v-timeline-item>
+            </v-timeline>
+            <div v-else class="text-medium-emphasis text-center py-4">
+              No location history in the last {{ historyHours }} hours
+            </div>
+          </v-card-text>
+        </div>
       </div>
     </v-navigation-drawer>
 
@@ -552,6 +523,7 @@ import AppDialog from "../../components/common/AppDialog.vue";
 import CcSegmentedToggle from "../../components/common/CcSegmentedToggle.vue";
 import RosterHealthBanner from "../../components/admin/persons/RosterHealthBanner.vue";
 import CcHoldHint from "@/components/common/CcHoldHint.vue";
+import CcProvenanceBadge from "@/components/dashboard/CcProvenanceBadge.vue";
 
 const ALERT_PROFILE_OPTIONS = [
   { value: "senior", label: "Senior" },
@@ -807,33 +779,41 @@ async function loadLocations() {
 const detailDrawer = ref(false);
 const detailMember = ref(null);
 const detailLocation = ref(null);
-const detailTab = ref("history");
 const history = ref([]);
-const sightings = ref([]);
 const historyHours = ref(24);
 const histLoading = ref(false);
+// History is newest first, so the head is the most recent segment.
+const lastSeen = computed(() => history.value[0] ?? null);
+
+/** Segments for the selected window, newest first. */
+async function fetchHistory(personId, hours) {
+  const since = new Date(Date.now() - hours * 3600 * 1000).toISOString();
+  const resp = await api.getPersonHistory(personId, since);
+  return [...(resp?.segments ?? [])].reverse();
+}
 
 async function openDetail(member) {
   detailMember.value = member;
   detailDrawer.value = true;
-  detailTab.value = "history";
+  detailLocation.value = null;
+  history.value = [];
 
-  // Load location, history, sightings in parallel
-  const [loc, hist, sight] = await Promise.all([
+  const [loc, hist] = await Promise.all([
     api.getPersonLocation(member.id).catch(() => null),
-    api.getPersonHistory(member.id, historyHours.value).catch(() => []),
-    api.getPersonSightings(member.id, 30).catch(() => []),
+    fetchHistory(member.id, historyHours.value).catch(() => []),
   ]);
+  if (detailMember.value?.id !== member.id) return; // another member was opened meanwhile
   detailLocation.value = loc;
-  history.value = Array.isArray(hist) ? hist : [];
-  sightings.value = Array.isArray(sight) ? sight : [];
+  history.value = hist;
 }
 
 async function loadHistory() {
-  if (!detailMember.value) return;
+  const personId = detailMember.value?.id;
+  if (!personId) return;
   histLoading.value = true;
   try {
-    history.value = await api.getPersonHistory(detailMember.value.id, historyHours.value);
+    const hist = await fetchHistory(personId, historyHours.value);
+    if (detailMember.value?.id === personId) history.value = hist;
   } catch (e) {
     console.error("Failed to load history:", e);
     history.value = [];
@@ -846,22 +826,6 @@ watch(historyHours, loadHistory);
 // -- Helpers --
 const formatDate = formatDateOnly;
 const formatTime = formatDateTimeShort;
-
-function statusColor(status) {
-  const map = { home: "success", away: "warning", unknown: "grey", sleeping: "info" };
-  return map[status] || "grey";
-}
-
-function directionLabel(dir) {
-  const map = {
-    "left-to-right": "→",
-    "right-to-left": "←",
-    "towards-camera": "↙ approaching",
-    "away-from-camera": "↗ leaving",
-    stationary: "● still",
-  };
-  return map[dir] || dir;
-}
 
 // -- Init --
 onMounted(() => {

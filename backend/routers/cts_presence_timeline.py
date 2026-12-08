@@ -226,7 +226,7 @@ async def get_currently_in(
                     dwell_seconds=(now - loc.since).total_seconds() if loc.since else 0.0,
                     entry_source=loc.entry_source,
                     is_inferred=loc.is_inferred,
-                    last_observed_at=loc.since,
+                    last_observed_at=loc.last_observed_at,
                 )
             )
         else:

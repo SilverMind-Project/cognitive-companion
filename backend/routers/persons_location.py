@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -72,22 +72,23 @@ def _loc_to_envelope(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/persons/{person_id}/location", response_model=PersonLocationEnvelope)
+@router.get("/persons/{person_id}/location", response_model=PersonLocationEnvelope | None)
 async def get_person_location(
     person_id: str,
     _auth: AuthContext = Depends(require_permission("persons.location:read")),
     db: Session = Depends(get_db),
     svc: PersonLocationService = Depends(_get_service),
-) -> PersonLocationEnvelope:
-    """Return the current location of a person.
+) -> PersonLocationEnvelope | None:
+    """Return the current location of a person, or ``null`` when not currently located.
 
-    U2: response is a PersonLocationEnvelope (strict superset of the pre-U2
-    CurrentLocationOut shape — all pre-U2 fields are present; new fields
-    confidence/quality/staleness_seconds/source/display_name are added).
+    "Not located right now" (no open presence segment) is a normal state, not a
+    missing resource: it answers 200 ``null``, matching the MCP tool's
+    ``found: false`` and ``/cts/presence/currently_in``'s null room. The
+    envelope is a strict superset of the older CurrentLocationOut shape.
     """
     loc = await svc.where_is(person_id)
     if loc is None:
-        raise HTTPException(status_code=404, detail="No current location for this person")
+        return None
     return _loc_to_envelope(
         loc,
         display_name=_lookup_display_name(person_id, db),

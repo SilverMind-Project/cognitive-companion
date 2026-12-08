@@ -3,9 +3,6 @@
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
         <h2 class="text-h4 font-weight-bold tracking-tight">Interactive Responses</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Audit trail of user responses to interactive prompts in pipeline executions.
-        </div>
       </div>
       <v-spacer />
       <v-select

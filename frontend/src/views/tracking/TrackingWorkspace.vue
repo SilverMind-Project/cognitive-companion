@@ -3,9 +3,6 @@
     <div class="d-flex align-center flex-wrap ga-3 mb-5">
       <div class="tracking-workspace__intro">
         <h1 class="text-h4 font-weight-bold tracking-tight">Tracking</h1>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Unified monitoring workspace: presence, signals, reports, and live views.
-        </div>
       </div>
     </div>
 

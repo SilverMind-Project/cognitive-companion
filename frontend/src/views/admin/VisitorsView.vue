@@ -2,11 +2,13 @@
   <div>
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
-        <h2 class="text-h4 font-weight-bold tracking-tight">Visitors</h2>
+        <CcHoldHint
+          text="Faces seen often but matched to no one. Many are enrolled people seen at an angle or from far away."
+        >
+          <h2 class="text-h4 font-weight-bold tracking-tight">Visitors</h2>
+        </CcHoldHint>
         <div class="text-body-2 text-medium-emphasis mt-1">
-          Faces the cameras keep seeing but cannot match to anyone. Many are faces of people already
-          enrolled, seen at an angle or from far away: mark those as theirs. Name only someone new,
-          and dismiss the rest.
+          Mark enrolled people as theirs. Name only someone new.
         </div>
       </div>
       <v-spacer />
@@ -151,6 +153,7 @@ import { useIdentityReviewStore } from "@/stores/identityReview";
 import { useVisitorReview } from "@/composables/useVisitorReview.js";
 import { useNotify } from "@/composables/useNotify.js";
 import { useConfirm } from "@/composables/useConfirm.js";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 const STATUS_OPTIONS = [
   { value: "surfaced", label: "Surfaced" },

@@ -4,9 +4,6 @@
     <div class="d-flex align-center flex-wrap ga-3 mb-4">
       <div>
         <h2 class="text-h4 font-weight-bold tracking-tight">Alert Center</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Rule-based alerts and CTS behavioural signals.
-        </div>
       </div>
       <v-spacer />
       <v-btn
@@ -177,9 +174,6 @@
           <div class="pa-8 text-center">
             <v-icon size="48" color="medium-emphasis" class="mb-2">mdi-bell-off-outline</v-icon>
             <div class="text-h6 text-medium-emphasis">No alerts</div>
-            <div class="text-body-2 text-disabled mt-1">
-              Alerts and signals will appear here when conditions need attention.
-            </div>
           </div>
         </template>
 

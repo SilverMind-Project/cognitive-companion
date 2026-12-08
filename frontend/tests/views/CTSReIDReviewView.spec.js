@@ -163,7 +163,11 @@ const stubs = {
 function mountView() {
   return mount(CTSReIDReviewView, {
     global: {
-      stubs: { ...stubs, RouterLink: RouterLinkStub },
+      stubs: {
+        ...stubs,
+        RouterLink: RouterLinkStub,
+        CcHoldHint: { template: "<div><slot /></div>" },
+      },
       mocks: { $vuetify: { display: { smAndDown: false } } },
     },
   });

@@ -4,9 +4,6 @@
     <div class="d-flex align-center flex-wrap ga-3 mb-4">
       <div>
         <h2 class="text-h4 font-weight-bold tracking-tight">Activities</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Pipeline detections and CTS behavioural signals.
-        </div>
       </div>
       <v-spacer />
 

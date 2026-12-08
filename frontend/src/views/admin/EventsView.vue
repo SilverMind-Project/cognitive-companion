@@ -3,9 +3,6 @@
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
         <h2 class="text-h4 font-weight-bold tracking-tight">Event Logs</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          A history of every trigger the system has processed.
-        </div>
       </div>
       <v-spacer />
       <v-select

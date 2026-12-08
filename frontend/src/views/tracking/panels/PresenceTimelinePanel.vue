@@ -1,9 +1,6 @@
 <template>
   <div>
-    <TrackingPanelHeader
-      title="Presence Timeline"
-      description="Review room occupancy, dwell time, and transitions for one household member."
-    >
+    <TrackingPanelHeader title="Presence Timeline">
       <template #actions>
         <v-btn
           variant="tonal"

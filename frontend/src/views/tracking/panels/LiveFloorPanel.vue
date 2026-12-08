@@ -1,9 +1,6 @@
 <template>
   <div>
-    <TrackingPanelHeader
-      title="Live & Floor"
-      description="Monitor camera feeds or inspect live household position on the floor plan."
-    />
+    <TrackingPanelHeader title="Live & Floor" />
 
     <v-tabs v-model="subTab" color="primary" density="compact" class="mb-4">
       <v-tab value="live" prepend-icon="mdi-video-outline">Live</v-tab>

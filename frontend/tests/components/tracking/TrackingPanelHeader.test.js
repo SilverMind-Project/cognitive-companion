@@ -3,16 +3,11 @@ import { mount } from "@vue/test-utils";
 import TrackingPanelHeader from "../../../src/components/tracking/TrackingPanelHeader.vue";
 
 describe("TrackingPanelHeader", () => {
-  it("renders panel copy below the workspace heading level", () => {
-    const wrapper = mount(TrackingPanelHeader, {
-      props: {
-        title: "Signals",
-        description: "Explore generated tracking signals.",
-      },
-    });
+  it("renders the title below the workspace heading level", () => {
+    const wrapper = mount(TrackingPanelHeader, { props: { title: "Signals" } });
 
     expect(wrapper.get("h2").classes()).toContain("text-h5");
-    expect(wrapper.text()).toContain("Explore generated tracking signals.");
+    expect(wrapper.text()).toBe("Signals");
   });
 
   it("renders panel actions when provided", () => {

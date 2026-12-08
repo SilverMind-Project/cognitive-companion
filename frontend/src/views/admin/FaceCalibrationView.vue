@@ -2,10 +2,11 @@
   <div>
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
-        <h2 class="text-h4 font-weight-bold tracking-tight">Face calibration</h2>
+        <CcHoldHint text="Labels turn face matches into a trustworthy probability.">
+          <h2 class="text-h4 font-weight-bold tracking-tight">Face calibration</h2>
+        </CcHoldHint>
         <div class="text-body-2 text-medium-emphasis mt-1">
-          Label faces captured by the household cameras so face matches can be turned into a
-          trustworthy probability. Unlabeled captures are deleted after 30 days.
+          Unlabeled captures are deleted after 30 days.
         </div>
         <div class="text-caption mt-1">
           <router-link to="/admin/identity-setup" data-test="setup-link"
@@ -330,6 +331,7 @@ import { ACTION_PRESENTATION, IDENTITY_CHAIN_LENGTH } from "@/constants/identity
 import { useNotify } from "@/composables/useNotify.js";
 import { formatDateTime } from "@/services/timezone.js";
 import type { CalibrationCandidateView } from "@/services/modules/face_calibration";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 const QUEUE_STATE_OPTIONS = [
   { value: "unlabeled", label: "Unlabeled" },

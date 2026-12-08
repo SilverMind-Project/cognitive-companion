@@ -4,9 +4,6 @@
       <div class="d-flex align-center flex-wrap ga-3">
         <div>
           <h2 class="text-h4 font-weight-bold tracking-tight">Camera Media</h2>
-          <div class="text-body-2 text-medium-emphasis mt-1">
-            Live buffer depth, image eligibility, and retained media across both camera pathways.
-          </div>
         </div>
         <v-spacer />
         <v-switch

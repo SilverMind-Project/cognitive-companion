@@ -3,9 +3,6 @@
     <div class="d-flex align-center mb-6">
       <div>
         <h2 class="text-h4 font-weight-bold tracking-tight">Sensors</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Cameras, motion sensors, and other inputs the system listens to.
-        </div>
       </div>
       <v-spacer />
       <v-btn variant="tonal" class="mr-2" prepend-icon="mdi-home-automation" @click="syncFromHA">

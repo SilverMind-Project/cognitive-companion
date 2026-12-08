@@ -104,3 +104,13 @@ applies:
     seeded from a stable id and memoized.
 26. Theme-specific code lives only in its own folder with one `v-if` per render seam; every theme
     animation has a reduced-motion fallback (`reference/marauders.md`).
+
+## Copy
+
+27. UI text is short and specific: a page title has no subtitle that restates it, an empty state
+    is one line, and field advice is a `hint` shown on focus, not `persistent-hint`. Filler
+    (seamless, empower, journey, peace of mind, all in one place, "Manage X") never ships.
+28. A reason for a page or control goes in `CcHoldHint` (long press, hover, or focus; no "?"
+    icon). Retention, privacy, consent, and safety statements stay on screen.
+29. Senior-facing screens (`components/companion/`, `CompanionView.vue`) keep explicit cues: say
+    what a tap does and use no hidden gestures (`knowledge-and-cognitive-care` skill).

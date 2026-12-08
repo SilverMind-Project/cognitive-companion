@@ -1,9 +1,6 @@
 <template>
   <div>
-    <TrackingPanelHeader
-      title="Signals"
-      description="Explore generated tracking signals, severity, provenance, and supporting evidence."
-    >
+    <TrackingPanelHeader title="Signals">
       <template #actions>
         <v-btn
           variant="tonal"

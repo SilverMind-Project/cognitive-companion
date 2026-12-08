@@ -1,9 +1,6 @@
 <template>
   <div>
-    <TrackingPanelHeader
-      title="People"
-      description="Review current household location and manage tracker identity hypotheses."
-    />
+    <TrackingPanelHeader title="People" />
 
     <div v-if="locations.length" class="d-flex flex-wrap ga-2 mb-4">
       <v-chip

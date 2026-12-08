@@ -1,9 +1,6 @@
 <template>
   <div>
-    <TrackingPanelHeader
-      title="Mobility"
-      description="Daily walking speed trend per resident. Helps detect sustained gait decline early."
-    >
+    <TrackingPanelHeader title="Mobility">
       <template #actions>
         <v-btn
           variant="tonal"

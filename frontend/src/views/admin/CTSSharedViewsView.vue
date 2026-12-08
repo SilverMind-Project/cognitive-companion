@@ -1,11 +1,11 @@
 <template>
   <div>
     <div class="mb-6">
-      <h2 class="text-h4 font-weight-bold tracking-tight">Shared Views</h2>
-      <div class="text-body-2 text-medium-emphasis mt-1">
-        Tell tracking which cameras see the same floor area at the same time, so one person seen by
-        two cameras stays one person. Walk times between cameras are learned automatically.
-      </div>
+      <CcHoldHint
+        text="Cameras that see the same floor area at once. A person seen by two cameras stays one person. Walk times between cameras are learned."
+      >
+        <h2 class="text-h4 font-weight-bold tracking-tight">Shared Views</h2>
+      </CcHoldHint>
     </div>
 
     <v-alert type="info" variant="tonal" density="compact" class="mb-4" icon="mdi-information">
@@ -113,6 +113,7 @@ import { household } from "@/services/household.js";
 import OverlapGroupsCard from "@/components/cts/OverlapGroupsCard.vue";
 import OverlapGroupSuggestions from "@/components/cts/OverlapGroupSuggestions.vue";
 import LearnedTransitionsCard from "@/components/cts/LearnedTransitionsCard.vue";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 /**
  * @typedef {{ camera_id: string, camera_name: string, visibility_polygon: number[][] | null }} CameraPolygon

@@ -1,9 +1,6 @@
 <template>
   <div>
-    <TrackingPanelHeader
-      title="Reports"
-      description="Review daily wellness summaries or generate a weekly clinical trend report."
-    >
+    <TrackingPanelHeader title="Reports">
       <template #actions>
         <div class="d-flex ga-2">
           <v-btn

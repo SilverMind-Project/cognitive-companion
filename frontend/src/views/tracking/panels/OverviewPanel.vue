@@ -1,9 +1,6 @@
 <template>
   <div>
-    <TrackingPanelHeader
-      title="Overview"
-      description="Current household location and recent tracking signals at a glance."
-    />
+    <TrackingPanelHeader title="Overview" />
 
     <div class="text-subtitle-2 font-weight-bold mb-3">Current Presence</div>
 

@@ -3,9 +3,6 @@
     <div class="d-flex align-center mb-6">
       <div>
         <h2 class="text-h4 font-weight-bold tracking-tight">Household Members</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          People the system recognizes, with their enrollment and live status.
-        </div>
       </div>
       <v-spacer />
       <v-btn
@@ -106,9 +103,6 @@
               <div class="pa-6 text-center">
                 <v-card flat>
                   <v-card-text class="text-medium-emphasis text-h6">No members yet</v-card-text>
-                  <v-card-text class="text-medium-emphasis"
-                    >Add household members to enable person recognition and tracking.</v-card-text
-                  >
                 </v-card>
               </div>
             </template>
@@ -161,7 +155,6 @@
       icon="mdi-account-plus"
       :label="editing ? 'Edit' : 'Create New'"
       title="Member"
-      hint="Persons are recognized by the face identification service for presence and activity tracking."
       :confirm-label="editing ? 'Update' : 'Create'"
       @confirm="saveMember"
     >
@@ -173,8 +166,7 @@
               label="Person ID"
               variant="outlined"
               :disabled="editing"
-              hint="Unique identifier (e.g. grandma). Must match enrollment in the face service."
-              persistent-hint
+              hint="Must match the face service enrollment, like grandma."
             />
           </v-col>
           <v-col cols="12" sm="6">
@@ -197,10 +189,10 @@
         </v-row>
 
         <v-divider class="my-4" />
-        <div class="text-subtitle-2 font-weight-semibold mb-1">CTS Alert Profile</div>
-        <div class="text-body-2 text-medium-emphasis mb-3">
-          Controls which behavioural signals from the tracking system trigger alerts for this
-          person.
+        <div class="mb-3">
+          <CcHoldHint text="Which tracking signals alert for this person.">
+            <div class="text-subtitle-2 font-weight-semibold">CTS Alert Profile</div>
+          </CcHoldHint>
         </div>
 
         <div class="d-flex align-center flex-wrap ga-3 mb-3">
@@ -309,7 +301,7 @@
       icon="mdi-face-recognition"
       label="Face Enrollment"
       :title="enrollTarget?.name || 'Enroll Face'"
-      hint="Upload 5–10 reference photos for reliable face recognition."
+      hint="Upload 5 to 10 photos."
       cancel-label="Close"
       confirm-label="Upload & Enroll"
       :confirm-loading="enrolling"
@@ -559,6 +551,7 @@ import {
 import AppDialog from "../../components/common/AppDialog.vue";
 import CcSegmentedToggle from "../../components/common/CcSegmentedToggle.vue";
 import RosterHealthBanner from "../../components/admin/persons/RosterHealthBanner.vue";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 const ALERT_PROFILE_OPTIONS = [
   { value: "senior", label: "Senior" },

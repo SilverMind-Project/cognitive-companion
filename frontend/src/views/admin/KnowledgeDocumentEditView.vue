@@ -7,9 +7,6 @@
           <h2 class="text-h4 font-weight-bold tracking-tight">
             {{ document?.title || "Edit Document" }}
           </h2>
-          <div class="text-body-2 text-medium-emphasis mt-1">
-            Edit document metadata, images, and workflow status.
-          </div>
         </div>
       </div>
       <v-spacer />

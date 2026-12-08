@@ -3,9 +3,6 @@
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
         <h2 class="text-h4 font-weight-bold tracking-tight">Rules</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Triggers, contexts, and pipelines that drive the system.
-        </div>
       </div>
       <v-spacer />
       <div class="d-flex ga-2 mr-2">

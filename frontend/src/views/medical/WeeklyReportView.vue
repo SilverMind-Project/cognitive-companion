@@ -8,9 +8,6 @@
         <h2 :class="embedded ? 'text-h6' : 'text-h4'" class="font-weight-bold tracking-tight">
           Weekly Report
         </h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Trend report for clinical review. Print or save as PDF.
-        </div>
       </div>
       <v-spacer />
       <v-btn
@@ -164,7 +161,7 @@
     </v-card>
 
     <div v-else-if="!loading" class="pa-4 text-center text-medium-emphasis">
-      Select a person and week, then click Generate to view the report.
+      Choose a person and week.
     </div>
   </div>
 </template>

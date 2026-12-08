@@ -2,10 +2,9 @@
   <div class="reid-review">
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
-        <h2 class="text-h4 font-weight-bold tracking-tight">ReID Review Queue</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Verify body-appearance samples before they help recognize household members.
-        </div>
+        <CcHoldHint text="Verified samples help recognize household members by body appearance.">
+          <h2 class="text-h4 font-weight-bold tracking-tight">ReID Review Queue</h2>
+        </CcHoldHint>
       </div>
       <v-spacer />
       <BlurToggle />
@@ -647,6 +646,7 @@ import ReviewVerdictBar from "@/components/identity/ReviewVerdictBar.vue";
 import { MAX_KEYED_MEMBERS, VERDICT_LABELS } from "@/constants/identityReview";
 import { useReviewKeys } from "@/composables/useReviewKeys";
 import { useIdentityReviewStore } from "@/stores/identityReview";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 // "Not in the household" is CTS's wrong_person; "Not usable" asks which kind of unusable,
 // because CTS records a reason code on every rejection.

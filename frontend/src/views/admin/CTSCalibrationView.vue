@@ -3,10 +3,9 @@
     <!-- Header -->
     <div class="d-flex align-center mb-6">
       <div>
-        <h2 class="text-h4 font-weight-bold tracking-tight">Homography Calibration</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Teach the system where each camera sees on the floor plan.
-        </div>
+        <CcHoldHint text="Place each camera's view on the floor plan.">
+          <h2 class="text-h4 font-weight-bold tracking-tight">Homography Calibration</h2>
+        </CcHoldHint>
       </div>
       <v-spacer />
       <v-select
@@ -254,6 +253,7 @@ import CalibrationResultCard from "@/components/cts/calibration/CalibrationResul
 import FloorRegionCard from "@/components/cts/calibration/FloorRegionCard.vue";
 import AutoCalibrateResultCard from "@/components/cts/calibration/AutoCalibrateResultCard.vue";
 import CalibrationTipsPanel from "@/components/cts/calibration/CalibrationTipsPanel.vue";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 const { notify } = useNotify();
 const { blurMode } = useBlurMode();

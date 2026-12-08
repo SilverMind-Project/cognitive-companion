@@ -2,10 +2,9 @@
   <div>
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
-        <h2 class="text-h4 font-weight-bold tracking-tight">Privacy Zones</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Define regions of a camera's view that the tracking system hides or ignores.
-        </div>
+        <CcHoldHint text="Parts of a camera's view that tracking hides or ignores.">
+          <h2 class="text-h4 font-weight-bold tracking-tight">Privacy Zones</h2>
+        </CcHoldHint>
       </div>
       <v-spacer />
       <v-select
@@ -190,6 +189,7 @@ import { useBlurMode, useDisplaySrc } from "../../composables/useBlurMode.js";
 import AppDialog from "../../components/common/AppDialog.vue";
 import PolygonOnSnapshot from "../../components/cts/PolygonOnSnapshot.vue";
 import BlurToggle from "../../components/cts/BlurToggle.vue";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 const { notify } = useNotify();
 const {

@@ -2,12 +2,11 @@
   <div>
     <div class="d-flex align-center flex-wrap ga-3 mb-6">
       <div>
-        <h2 class="text-h4 font-weight-bold tracking-tight">Identity setup</h2>
-        <div class="text-body-2 text-medium-emphasis mt-1">
-          Recognizing people is a chain: enroll everyone, capture and label faces, deploy the
-          calibration, turn on calibrated faces, then let them teach body appearance. This page
-          shows which link is broken today and what to do next.
-        </div>
+        <CcHoldHint
+          text="Recognition is a chain: enroll everyone, label faces, deploy the calibration, turn on calibrated faces, then learn body appearance. This page shows the broken link."
+        >
+          <h2 class="text-h4 font-weight-bold tracking-tight">Identity setup</h2>
+        </CcHoldHint>
       </div>
       <v-spacer />
       <v-btn
@@ -167,6 +166,7 @@ import {
 } from "@/constants/identityReadiness";
 import { REVIEW_QUEUE_PRESENTATION } from "@/constants/identityReview";
 import { formatDateTime } from "@/services/timezone.js";
+import CcHoldHint from "@/components/common/CcHoldHint.vue";
 
 const { state, actions } = useIdentityReadiness();
 

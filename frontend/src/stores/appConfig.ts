@@ -16,7 +16,7 @@ import { getAppInfo } from "@/services/modules/admin";
 import { getAppTimezone, initTimezone } from "@/services/timezone.js";
 import { useNotify } from "@/composables/useNotify";
 
-export const APP_INFO_TIMEOUT_MS = 3000;
+const APP_INFO_TIMEOUT_MS = 3000;
 
 export const useAppConfigStore = defineStore("appConfig", () => {
   const timezone = ref<string>(getAppTimezone());
